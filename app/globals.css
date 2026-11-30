@@ -1,0 +1,173 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --background: 0 0% 100%;
+  --foreground: 222.2 84% 4.9%;
+
+  --card: 0 0% 100%;
+  --card-foreground: 222.2 84% 4.9%;
+
+  --primary: 222.2 47.4% 11.2%;
+  --primary-foreground: 210 40% 98%;
+
+  --secondary: 210 40% 96.1%;
+  --secondary-foreground: 222.2 47.4% 11.2%;
+
+  --muted: 210 40% 96.1%;
+  --muted-foreground: 215.4 16.3% 46.9%;
+
+  --accent: 210 40% 96.1%;
+  --accent-foreground: 222.2 47.4% 11.2%;
+
+  --destructive: 0 84.2% 60.2%;
+  --destructive-foreground: 210 40% 98%;
+
+  --border: 214.3 31.8% 91.4%;
+  --input: 214.3 31.8% 91.4%;
+  --ring: 222.2 84% 4.9%;
+
+  --radius: 0.5rem;
+}
+
+body {
+  color: hsl(var(--foreground));
+  background: hsl(var(--background));
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Custom minimal scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: #d1d5db;
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #9ca3af;
+}
+
+/* Admin Sidebar auto-hiding ultra-subtle scrollbar */
+.admin-sidebar-nav {
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+  transition: scrollbar-color 0.25s ease;
+}
+
+.admin-sidebar-nav.is-scrolling {
+  scrollbar-color: rgba(255, 255, 255, 0.14) transparent;
+}
+
+.admin-sidebar-nav::-webkit-scrollbar {
+  width: 4px;
+}
+
+.admin-sidebar-nav::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.admin-sidebar-nav::-webkit-scrollbar-thumb {
+  background: transparent;
+  border-radius: 9999px;
+  transition: background-color 0.25s ease;
+}
+
+.admin-sidebar-nav.is-scrolling::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.admin-sidebar-nav.is-scrolling::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.22);
+}
+
+/* Sync Online Store Theme Customizer editor UI with Store Primary & Secondary colors */
+.customizer-theme-scope .bg-emerald-500,
+.customizer-theme-scope .bg-emerald-600,
+.customizer-theme-scope .bg-emerald-700 {
+  background-color: var(--brand-primary, #1a1a1a) !important;
+  color: #ffffff !important;
+}
+
+.customizer-theme-scope .hover\:bg-emerald-500:hover,
+.customizer-theme-scope .hover\:bg-emerald-600:hover,
+.customizer-theme-scope .hover\:bg-emerald-700:hover,
+.customizer-theme-scope .hover\:bg-emerald-800:hover {
+  background-color: var(--brand-primary, #1a1a1a) !important;
+  color: #ffffff !important;
+  opacity: 0.9;
+}
+
+.customizer-theme-scope .bg-emerald-800,
+.customizer-theme-scope .bg-emerald-900,
+.customizer-theme-scope .bg-emerald-900\/70,
+.customizer-theme-scope .bg-emerald-950,
+.customizer-theme-scope .bg-emerald-950\/80,
+.customizer-theme-scope .bg-emerald-950\/40 {
+  background-color: color-mix(in srgb, var(--brand-secondary, #008060) 20%, #141414) !important;
+}
+
+.customizer-theme-scope .bg-emerald-500\/10,
+.customizer-theme-scope .bg-emerald-500\/20,
+.customizer-theme-scope .bg-emerald-600\/30,
+.customizer-theme-scope .group:hover .group-hover\:bg-emerald-500\/10 {
+  background-color: color-mix(in srgb, var(--brand-secondary, #008060) 18%, transparent) !important;
+}
+
+.customizer-theme-scope .text-emerald-400,
+.customizer-theme-scope .text-emerald-500,
+.customizer-theme-scope .text-emerald-600,
+.customizer-theme-scope .text-emerald-700,
+.customizer-theme-scope .hover\:text-emerald-400:hover,
+.customizer-theme-scope .group:hover .group-hover\:text-emerald-400 {
+  color: var(--brand-secondary, #008060) !important;
+}
+
+.customizer-theme-scope .text-emerald-200,
+.customizer-theme-scope .text-emerald-300,
+.customizer-theme-scope .hover\:text-emerald-300:hover {
+  color: color-mix(in srgb, var(--brand-secondary, #008060) 65%, white) !important;
+}
+
+.customizer-theme-scope .border-emerald-500,
+.customizer-theme-scope .border-emerald-600,
+.customizer-theme-scope .border-emerald-700,
+.customizer-theme-scope .hover\:border-emerald-500:hover,
+.customizer-theme-scope .hover\:border-emerald-500\/60:hover,
+.customizer-theme-scope .group:hover .group-hover\:border-emerald-500\/50,
+.customizer-theme-scope .focus\:border-emerald-500:focus {
+  border-color: var(--brand-secondary, #008060) !important;
+}
+
+.customizer-theme-scope .border-emerald-800,
+.customizer-theme-scope .border-emerald-800\/80,
+.customizer-theme-scope .border-emerald-700\/60,
+.customizer-theme-scope .border-emerald-500\/20,
+.customizer-theme-scope .border-emerald-500\/30,
+.customizer-theme-scope .border-emerald-500\/40 {
+  border-color: color-mix(in srgb, var(--brand-secondary, #008060) 55%, transparent) !important;
+}
+
+.customizer-theme-scope input[type="checkbox"],
+.customizer-theme-scope input[type="range"] {
+  accent-color: var(--brand-secondary, #008060);
+}
+
+/* Hide Next.js DevTools floating indicator */
+nextjs-portal,
+[data-nextjs-toast],
+[data-nextjs-dev-overlay] {
+  display: none !important;
+  visibility: hidden !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+  position: fixed !important;
+  left: -9999px !important;
+  top: -9999px !important;
+}
