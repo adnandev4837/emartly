@@ -29,6 +29,8 @@ import {
   DollarSign,
   Image as ImageIcon,
   Plus,
+  PlusCircle,
+  Minus,
   X,
   Upload,
   Link as LinkIcon,
@@ -99,6 +101,168 @@ function ProductFormInner({
   const [description, setDescription] = useState(initialProduct?.description || '');
   const [template, setTemplate] = useState(initialProduct?.template || 'default');
   const [vendor, setVendor] = useState(initialProduct?.vendor || '');
+  const [availableVendors, setAvailableVendors] = useState<string[]>(() =>
+    initialProduct?.vendor?.trim() ? [initialProduct.vendor.trim()] : []
+  );
+  const [vendorDropdownOpen, setVendorDropdownOpen] = useState(false);
+  const [vendorMenuPos, setVendorMenuPos] = useState<{
+    top: number;
+    left: number;
+    width: number;
+  } | null>(null);
+  const vendorInputRef = useRef<HTMLInputElement>(null);
+  const vendorMenuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    fetch('/api/admin/vendors')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data?.vendors && Array.isArray(data.vendors)) {
+          setAvailableVendors((prev) => {
+            const merged = new Set([...prev, ...data.vendors]);
+            return Array.from(merged).sort((a, b) => a.localeCompare(b));
+          });
+        }
+        if (data?.tags && Array.isArray(data.tags)) {
+          setAvailableTags((prev) => {
+            const merged = new Set([...prev, ...data.tags]);
+            return Array.from(merged).sort((a, b) => a.localeCompare(b));
+          });
+        }
+        if (data?.metafields && Array.isArray(data.metafields)) {
+          setAvailableMetafields(data.metafields);
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  const [availableMetafields, setAvailableMetafields] = useState<
+    Array<{ key: string; type: string }>
+  >([]);
+
+  const [collectionsList, setCollectionsList] = useState<any[]>(() => collections || []);
+  const [collectionsOpen, setCollectionsOpen] = useState(false);
+  const [collectionSearch, setCollectionSearch] = useState('');
+  const [creatingCollection, setCreatingCollection] = useState(false);
+  const [collectionsMenuPos, setCollectionsMenuPos] = useState<{
+    top: number;
+    left: number;
+    width: number;
+  } | null>(null);
+  const collectionsBoxRef = useRef<HTMLDivElement>(null);
+  const collectionsMenuRef = useRef<HTMLDivElement>(null);
+
+  const [availableTags, setAvailableTags] = useState<string[]>(() =>
+    initialProduct?.tags
+      ? initialProduct.tags.split(',').map((t: string) => t.trim()).filter(Boolean)
+      : []
+  );
+  const [tagsOpen, setTagsOpen] = useState(false);
+  const [tagSearch, setTagSearch] = useState('');
+  const [tagsMenuPos, setTagsMenuPos] = useState<{
+    top: number;
+    left: number;
+    width: number;
+  } | null>(null);
+  const tagsBoxRef = useRef<HTMLDivElement>(null);
+  const tagsMenuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!collectionsOpen && !tagsOpen) return;
+    const handleOutside = (e: MouseEvent) => {
+      const target = e.target as Node;
+      if (
+        collectionsOpen &&
+        collectionsMenuRef.current &&
+        !collectionsMenuRef.current.contains(target) &&
+        collectionsBoxRef.current &&
+        !collectionsBoxRef.current.contains(target)
+      ) {
+        setCollectionsOpen(false);
+      }
+      if (
+        tagsOpen &&
+        tagsMenuRef.current &&
+        !tagsMenuRef.current.contains(target) &&
+        tagsBoxRef.current &&
+        !tagsBoxRef.current.contains(target)
+      ) {
+        setTagsOpen(false);
+      }
+    };
+    const handleScroll = (e: Event) => {
+      const target = e.target as Node | null;
+      if (
+        (collectionsMenuRef.current && target && collectionsMenuRef.current.contains(target)) ||
+        (tagsMenuRef.current && target && tagsMenuRef.current.contains(target))
+      ) {
+        return;
+      }
+      setCollectionsOpen(false);
+      setTagsOpen(false);
+    };
+    document.addEventListener('mousedown', handleOutside);
+    window.addEventListener('scroll', handleScroll, true);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      window.removeEventListener('scroll', handleScroll, true);
+    };
+  }, [collectionsOpen, tagsOpen]);
+
+  const handleCreateCollectionQuick = async (titleToCreate: string) => {
+    const trimmed = titleToCreate.trim();
+    if (!trimmed || creatingCollection) return;
+    setCreatingCollection(true);
+    try {
+      const res = await fetch('/api/admin/collections', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ title: trimmed }),
+      });
+      const data = await res.json();
+      if (res.ok && data?.collection) {
+        setCollectionsList((prev) => [...prev, data.collection]);
+        setSelectedCollections((prev) =>
+          prev.includes(data.collection.id) ? prev : [...prev, data.collection.id]
+        );
+        setCollectionSearch('');
+      } else {
+        showToast(data?.error || 'Failed to create collection', 'error');
+      }
+    } catch {
+      showToast('Failed to create collection', 'error');
+    } finally {
+      setCreatingCollection(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!vendorDropdownOpen) return;
+    const handleOutside = (e: MouseEvent) => {
+      const target = e.target as Node;
+      if (
+        vendorMenuRef.current &&
+        !vendorMenuRef.current.contains(target) &&
+        vendorInputRef.current &&
+        !vendorInputRef.current.parentElement?.contains(target)
+      ) {
+        setVendorDropdownOpen(false);
+      }
+    };
+    const handleScroll = (e: Event) => {
+      const target = e.target as Node | null;
+      if (vendorMenuRef.current && target && vendorMenuRef.current.contains(target)) {
+        return;
+      }
+      setVendorDropdownOpen(false);
+    };
+    document.addEventListener('mousedown', handleOutside);
+    window.addEventListener('scroll', handleScroll, true);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      window.removeEventListener('scroll', handleScroll, true);
+    };
+  }, [vendorDropdownOpen]);
   const [productType, setProductType] = useState(initialProduct?.productType || '');
   const [tags, setTags] = useState<string[]>(
     initialProduct?.tags
@@ -203,7 +367,42 @@ function ProductFormInner({
     }
   };
 
-  const openMediaLibraryModal = async () => {
+  const [metafieldMediaTargetIdx, setMetafieldMediaTargetIdx] = useState<number | null>(null);
+  const [metafieldUploadingIdx, setMetafieldUploadingIdx] = useState<number | null>(null);
+  const metafieldFileRef = useRef<HTMLInputElement>(null);
+  const metafieldUploadTargetRef = useRef<number | null>(null);
+
+  const handleMetafieldImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    const targetIdx = metafieldUploadTargetRef.current;
+    if (!file || targetIdx === null) return;
+    setMetafieldUploadingIdx(targetIdx);
+    try {
+      const formData = new FormData();
+      formData.append('file', file);
+      const res = await fetch('/api/admin/media', { method: 'POST', body: formData });
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        throw new Error(errData.error || `Upload failed for "${file.name}"`);
+      }
+      const data = await res.json();
+      const uploadedUrl = data.media?.fileUrl;
+      if (uploadedUrl) {
+        setMetafields((prev) =>
+          prev.map((m, i) => (i === targetIdx ? { ...m, value: uploadedUrl } : m))
+        );
+      }
+    } catch (err: any) {
+      showToast(err.message || 'Failed to upload image', 'error');
+    } finally {
+      setMetafieldUploadingIdx(null);
+      metafieldUploadTargetRef.current = null;
+      if (metafieldFileRef.current) metafieldFileRef.current.value = '';
+    }
+  };
+
+  const openMediaLibraryModal = async (targetMetafieldIdx?: number) => {
+    setMetafieldMediaTargetIdx(typeof targetMetafieldIdx === 'number' ? targetMetafieldIdx : null);
     setMediaLibraryOpen(true);
     setSelectedLibraryUrls([]);
     setMediaLibrarySearch('');
@@ -231,6 +430,16 @@ function ProductFormInner({
 
   const handleConfirmMediaSelection = () => {
     if (selectedLibraryUrls.length === 0) {
+      setMetafieldMediaTargetIdx(null);
+      setMediaLibraryOpen(false);
+      return;
+    }
+    if (metafieldMediaTargetIdx !== null) {
+      const pickedUrl = selectedLibraryUrls[0];
+      setMetafields((prev) =>
+        prev.map((m, i) => (i === metafieldMediaTargetIdx ? { ...m, value: pickedUrl } : m))
+      );
+      setMetafieldMediaTargetIdx(null);
       setMediaLibraryOpen(false);
       return;
     }
@@ -404,6 +613,7 @@ function ProductFormInner({
   const [bulkPriceValue, setBulkPriceValue] = useState<string>('');
   const [bulkInventoryValue, setBulkInventoryValue] = useState<string>('');
   const [bulkLocationId, setBulkLocationId] = useState<string>('');
+  const [tableLocationId, setTableLocationId] = useState<string>('');
   const [bulkMenuOpen, setBulkMenuOpen] = useState(false);
   const [bulkMenuPos, setBulkMenuPos] = useState<{ top: number; right: number } | null>(null);
   const bulkMenuRef = useRef<HTMLDivElement>(null);
@@ -575,9 +785,13 @@ function ProductFormInner({
   const [errorMessage, setErrorMessage] = useState('');
   const [fieldErrors, setFieldErrors] = useState<{
     title?: string;
+    handle?: string;
     media?: string;
     price?: string;
+    externalUrl?: string;
   }>({});
+  const [handleEditing, setHandleEditing] = useState(false);
+  const [handleTouched, setHandleTouched] = useState(Boolean(initialProduct?.handle));
 
   useEffect(() => {
     if (images.length > 0 && fieldErrors.media) {
@@ -678,12 +892,12 @@ function ProductFormInner({
   const [savedSignature, setSavedSignature] = useState<string>(() => currentSignature);
   const isDirty = currentSignature !== savedSignature;
 
-  // Auto-generate handle from title on create
+  // Auto-generate handle from title on create unless manually edited
   useEffect(() => {
-    if (!isEditing && title && !handle) {
-      setHandle(slugify(title));
+    if (!isEditing && !handleTouched) {
+      setHandle(title ? slugify(title) : '');
     }
-  }, [title, isEditing, handle]);
+  }, [title, isEditing, handleTouched]);
 
   // Recalculate variants when options change, preserving existing data!
   const updateVariantsFromOptions = (currentOptions: ProductOptionValueInput[]) => {
@@ -932,17 +1146,29 @@ function ProductFormInner({
   // Form Submission
   const handleSubmit = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
-    const errors: { title?: string; media?: string; price?: string } = {};
+    const errors: {
+      title?: string;
+      handle?: string;
+      media?: string;
+      price?: string;
+      externalUrl?: string;
+    } = {};
     if (!title.trim()) {
       errors.title = 'Product title is required';
     } else if (title.trim().length > 255) {
       errors.title = 'Product title must be 255 characters or fewer';
+    }
+    if (!handle.trim()) {
+      errors.handle = 'URL handle is required';
     }
     if (images.length === 0) {
       errors.media = 'At least one product image is required';
     }
     if (!hasOptions && (Number.isNaN(Number(basePrice)) || Number(basePrice) < 0)) {
       errors.price = 'Price must be 0 or greater';
+    }
+    if (productDataType === 'external' && !externalUrl.trim()) {
+      errors.externalUrl = 'Product URL is required';
     }
     if (Object.keys(errors).length > 0) {
       setFieldErrors(errors);
@@ -1207,6 +1433,69 @@ function ProductFormInner({
                 />
               </AdminFormField>
 
+              {/* URL Handle (Permalink preview + edit) */}
+              <AdminFormField label="URL handle" required error={fieldErrors.handle}>
+                {!handleEditing && !fieldErrors.handle ? (
+                  <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-lg bg-[#fafbfb] border border-[#e1e3e5]">
+                    <div className="text-xs text-[#6d7175] truncate">
+                      <span>/products/</span>
+                      <span className="font-medium text-[#202223]">
+                        {handle || 'product-handle'}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setHandleEditing(true)}
+                      className="inline-flex items-center gap-1 text-xs font-medium text-[#005bd3] hover:underline cursor-pointer shrink-0"
+                    >
+                      <Pencil className="w-3 h-3" />
+                      Edit
+                    </button>
+                  </div>
+                ) : (
+                  <div className="space-y-1.5">
+                    <div className="flex items-center gap-2">
+                      <div className="flex items-center flex-1">
+                        <span className="bg-[#f6f6f7] border border-r-0 border-[#c9cccf] rounded-l-lg px-3 py-2 text-xs text-[#6d7175]">
+                          /products/
+                        </span>
+                        <input
+                          type="text"
+                          value={handle}
+                          onChange={(e) => {
+                            setHandleTouched(true);
+                            const next = slugify(e.target.value);
+                            setHandle(next);
+                            if (next && fieldErrors.handle) {
+                              setFieldErrors((prev) => ({ ...prev, handle: undefined }));
+                            }
+                          }}
+                          placeholder="product-handle"
+                          required
+                          className={`w-full bg-white text-xs border rounded-r-lg py-2 px-3 focus:outline-none ${
+                            fieldErrors.handle
+                              ? 'border-red-500 focus:border-red-500'
+                              : 'border-[#c9cccf] focus:border-neutral-900'
+                          }`}
+                        />
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setHandleEditing(false)}
+                        className="px-3 py-2 rounded-lg border border-[#d2d5d8] bg-white hover:bg-[#f6f6f7] text-xs font-medium text-[#202223] cursor-pointer shrink-0"
+                      >
+                        Done
+                      </button>
+                    </div>
+                    {isEditing && (
+                      <p className="text-[11px] text-amber-700">
+                        Changing this URL handle will automatically create a 301 redirect from the previous handle.
+                      </p>
+                    )}
+                  </div>
+                )}
+              </AdminFormField>
+
               {/* Description */}
               <div className="space-y-1.5">
                 <label className="block text-xs font-semibold text-[#202223]">
@@ -1393,7 +1682,7 @@ function ProductFormInner({
                     {/* Add more media tile (+) opening Select from media modal */}
                     <button
                       type="button"
-                      onClick={openMediaLibraryModal}
+                      onClick={() => openMediaLibraryModal()}
                       title="Add media"
                       aria-label="Add media"
                       className="aspect-square rounded-xl border border-dashed border-[#c9cccf] hover:border-[#8c9196] bg-[#fafbfb] hover:bg-[#f1f2f4] flex items-center justify-center text-[#4a4a4a] transition-colors cursor-pointer"
@@ -1438,7 +1727,39 @@ function ProductFormInner({
           <AdminCard padding="none">
             {/* Top Bar: Product type + Type Dropdown */}
             <div className="px-5 py-3.5 border-b border-[#e1e3e5] flex flex-wrap items-center justify-between gap-3 bg-white">
-              <h2 className="text-sm font-semibold text-[#202223]">Product type</h2>
+              <div className="flex items-center gap-1.5">
+                <h2 className="text-sm font-semibold text-[#202223]">Product type</h2>
+                <button
+                  type="button"
+                  aria-label="Product type info"
+                  onMouseEnter={(e) => {
+                    const rect = e.currentTarget.getBoundingClientRect();
+                    const descriptions: Record<string, string> = {
+                      simple:
+                        'Standard single-price product with optional inventory and shipping.',
+                      variable:
+                        'Product with multiple options (e.g. Size, Color), each with its own price and stock.',
+                      subscription:
+                        'Recurring billing product with configurable interval, trial, and sign-up fee.',
+                      external:
+                        'Affiliate or external product that redirects customers to a partner URL.',
+                      digital:
+                        'Downloadable digital product with file URL and download limit (no shipping).',
+                    };
+                    const below = rect.top < 70;
+                    setPriceTooltip({
+                      text: descriptions[productDataType] || descriptions.simple,
+                      top: below ? rect.bottom + 10 : rect.top - 10,
+                      left: rect.left + rect.width / 2,
+                      below,
+                    });
+                  }}
+                  onMouseLeave={() => setPriceTooltip(null)}
+                  className="text-[#8c9196] hover:text-[#1a1a1a] cursor-help transition-colors inline-flex items-center"
+                >
+                  <HelpCircle className="w-3.5 h-3.5" />
+                </button>
+              </div>
               <div className="relative">
                 <select
                   value={productDataType}
@@ -1500,7 +1821,7 @@ function ProductFormInner({
                   <div className="md:col-span-8 space-y-4">
 
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                      <AdminFormField label="Price" required error={fieldErrors.price}>
+                      <AdminFormField label="Price" error={fieldErrors.price}>
                         <AdminInput
                           type="number"
                           step="any"
@@ -1649,12 +1970,19 @@ function ProductFormInner({
                   </div>
                   <div className="md:col-span-8">
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                      <AdminFormField label="Product URL" required>
+                      <AdminFormField label="Product URL" required error={fieldErrors.externalUrl}>
                         <AdminInput
                           type="url"
                           value={externalUrl}
-                          onChange={(e) => setExternalUrl(e.target.value)}
+                          error={Boolean(fieldErrors.externalUrl)}
+                          onChange={(e) => {
+                            setExternalUrl(e.target.value);
+                            if (fieldErrors.externalUrl) {
+                              setFieldErrors((prev) => ({ ...prev, externalUrl: undefined }));
+                            }
+                          }}
                           placeholder="https://partner-site.com/product"
+                          required
                         />
                       </AdminFormField>
                       <AdminFormField label="Button text">
@@ -1936,16 +2264,6 @@ function ProductFormInner({
                               <span className="text-xs font-semibold text-[#202223]">
                                 Variant {optIdx + 1}
                               </span>
-                              {options.length > 1 && (
-                                <button
-                                  type="button"
-                                  onClick={() => handleRemoveOption(optIdx)}
-                                  className="inline-flex items-center gap-1 text-xs text-[#6d7175] hover:text-red-600 font-medium cursor-pointer"
-                                >
-                                  <Trash2 className="w-3.5 h-3.5" />
-                                  Remove
-                                </button>
-                              )}
                             </div>
 
                             <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
@@ -1968,68 +2286,121 @@ function ProductFormInner({
                                 <label className="block text-xs font-semibold text-[#202223]">
                                   Variant values
                                 </label>
-                                <div className="flex flex-wrap items-center gap-1.5 p-2 bg-white border border-[#c9cccf] rounded-lg min-h-[38px] focus-within:border-[#1a1a1a]">
-                                  {option.values.map((val) => (
-                                    <span
-                                      key={val}
-                                      className="inline-flex items-center gap-1 bg-[#edeef0] text-[#202223] text-xs font-medium px-2 py-0.5 rounded-md"
-                                    >
-                                      {val}
+                                <div className="flex items-start gap-2">
+                                  <div className="flex-1 flex flex-wrap items-center gap-1.5 p-2 bg-white border border-[#c9cccf] rounded-lg min-h-[38px] focus-within:border-[#1a1a1a]">
+                                    {option.values.map((val) => (
+                                      <span
+                                        key={val}
+                                        className="inline-flex items-center gap-1 bg-[#edeef0] text-[#202223] text-xs font-medium px-2 py-0.5 rounded-md"
+                                      >
+                                        {val}
+                                        <button
+                                          type="button"
+                                          onClick={() => handleRemoveOptionValue(optIdx, val)}
+                                          className="hover:text-red-600 cursor-pointer"
+                                        >
+                                          <X className="w-3 h-3" />
+                                        </button>
+                                      </span>
+                                    ))}
+
+                                    <input
+                                      type="text"
+                                      placeholder={
+                                        option.values.length === 0
+                                          ? 'Type value & press Enter...'
+                                          : 'Add value...'
+                                      }
+                                      value={newOptionValueInputs[optIdx] || ''}
+                                      onChange={(e) =>
+                                        setNewOptionValueInputs({
+                                          ...newOptionValueInputs,
+                                          [optIdx]: e.target.value,
+                                        })
+                                      }
+                                      onKeyDown={(e) => {
+                                        if (e.key === 'Enter' || e.key === ',') {
+                                          e.preventDefault();
+                                          handleAddOptionValue(optIdx);
+                                        }
+                                      }}
+                                      className="text-xs bg-transparent focus:outline-none flex-1 min-w-[100px] py-0.5"
+                                    />
+                                  </div>
+                                  {options.length > 1 && (
+                                    <div className="relative group shrink-0">
                                       <button
                                         type="button"
-                                        onClick={() => handleRemoveOptionValue(optIdx, val)}
-                                        className="hover:text-red-600 cursor-pointer"
+                                        onClick={() => handleRemoveOption(optIdx)}
+                                        aria-label="Remove variant"
+                                        className="inline-flex items-center justify-center w-[38px] h-[38px] rounded-lg border border-[#c9cccf] bg-white hover:bg-red-50 hover:border-red-300 text-[#6d7175] hover:text-red-600 transition-colors cursor-pointer"
                                       >
-                                        <X className="w-3 h-3" />
+                                        <Minus className="w-4 h-4" />
                                       </button>
-                                    </span>
-                                  ))}
-
-                                  <input
-                                    type="text"
-                                    placeholder={
-                                      option.values.length === 0
-                                        ? 'Type value & press Enter...'
-                                        : 'Add value...'
-                                    }
-                                    value={newOptionValueInputs[optIdx] || ''}
-                                    onChange={(e) =>
-                                      setNewOptionValueInputs({
-                                        ...newOptionValueInputs,
-                                        [optIdx]: e.target.value,
-                                      })
-                                    }
-                                    onKeyDown={(e) => {
-                                      if (e.key === 'Enter' || e.key === ',') {
-                                        e.preventDefault();
-                                        handleAddOptionValue(optIdx);
-                                      }
-                                    }}
-                                    className="text-xs bg-transparent focus:outline-none flex-1 min-w-[100px] py-0.5"
-                                  />
+                                      <div className="pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-150 absolute bottom-full left-1/2 -translate-x-1/2 mb-2 px-2.5 py-1 rounded-lg bg-white text-[#202223] text-[11px] font-medium whitespace-nowrap shadow-[0_8px_20px_rgba(0,0,0,0.12)] border border-neutral-200 z-30">
+                                        Remove variant
+                                        <div className="absolute -bottom-[5px] left-1/2 -translate-x-1/2 w-2.5 h-2.5 rotate-45 bg-white border-r border-b border-neutral-200" />
+                                      </div>
+                                    </div>
+                                  )}
+                                  {optIdx === options.length - 1 && (
+                                    <div className="relative group shrink-0">
+                                      <button
+                                        type="button"
+                                        onClick={handleAddOption}
+                                        aria-label="Add variant"
+                                        className="inline-flex items-center justify-center w-[38px] h-[38px] rounded-lg border border-[#c9cccf] bg-white hover:bg-[#f6f6f7] text-[#202223] transition-colors cursor-pointer"
+                                      >
+                                        <Plus className="w-4 h-4" />
+                                      </button>
+                                      <div className="pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-150 absolute bottom-full left-1/2 -translate-x-1/2 mb-2 px-2.5 py-1 rounded-lg bg-white text-[#202223] text-[11px] font-medium whitespace-nowrap shadow-[0_8px_20px_rgba(0,0,0,0.12)] border border-neutral-200 z-30">
+                                        Add variant
+                                        <div className="absolute -bottom-[5px] left-1/2 -translate-x-1/2 w-2.5 h-2.5 rotate-45 bg-white border-r border-b border-neutral-200" />
+                                      </div>
+                                    </div>
+                                  )}
                                 </div>
                               </div>
                             </div>
                           </div>
                         ))}
                       </div>
-
-                      <AdminButton
-                        size="sm"
-                        variant="secondary"
-                        icon={<Plus className="w-3.5 h-3.5" />}
-                        onClick={handleAddOption}
-                      >
-                        Add another variant
-                      </AdminButton>
                     </div>
                   </div>
 
             {variants.length > 0 && (
               <div className="p-5 space-y-3">
-                <h3 className="text-[13px] font-semibold text-[#202223]">
-                  Variations ({variants.length})
-                </h3>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-[13px] font-semibold text-[#202223]">
+                    Variations ({variants.length})
+                  </h3>
+                  {locations.length > 0 && (
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs text-[#6d7175]">Available at:</span>
+                      <div className="relative">
+                        <select
+                          value={
+                            tableLocationId ||
+                            locations.find((l) => l.isDefault)?.id ||
+                            locations[0]?.id ||
+                            ''
+                          }
+                          onChange={(e) => setTableLocationId(e.target.value)}
+                          aria-label="Available stock location"
+                          className="appearance-none h-7 pl-2.5 pr-7 rounded-lg border border-[#d2d5d8] bg-white text-xs font-medium text-[#202223] focus:outline-none focus:border-[#1a1a1a] cursor-pointer"
+                        >
+                          {locations.map((loc) => (
+                            <option key={loc.id} value={loc.id}>
+                              {loc.name}
+                              {loc.isDefault ? ' (Default)' : ''}
+                            </option>
+                          ))}
+                        </select>
+                        <ChevronDown className="w-3.5 h-3.5 text-[#6d7175] absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      </div>
+                    </div>
+                  )}
+                </div>
 
                 <div className="border border-[#e1e3e5] rounded-xl overflow-x-auto bg-white">
                   <table className="w-full text-left text-xs border-collapse">
@@ -2047,7 +2418,7 @@ function ProductFormInner({
                           />
                         </th>
                         {selectedVariantIndices.length > 0 ? (
-                          <th colSpan={5} className="py-1.5 px-3 font-normal">
+                          <th colSpan={7} className="py-1.5 px-3 font-normal">
                             <div className="flex items-center justify-between gap-2">
                               <span className="text-xs font-semibold text-[#202223]">
                                 {selectedVariantIndices.length} selected
@@ -2076,8 +2447,10 @@ function ProductFormInner({
                           <>
                             <th className="py-2.5 px-3">Variant</th>
                             <th className="py-2.5 px-3">Price</th>
+                            <th className="py-2.5 px-3">Compare at</th>
                             <th className="py-2.5 px-3">Status</th>
-                            <th className="py-2.5 px-3">Available</th>
+                            <th className="py-2.5 px-3">Track qty</th>
+                            <th className="py-2.5 px-3 w-28">Available</th>
                             <th className="py-2.5 px-3 text-right">Action</th>
                           </>
                         )}
@@ -2156,6 +2529,33 @@ function ProductFormInner({
                               </div>
                             </td>
                             <td
+                              className="py-2 px-3 w-28"
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              <div className="relative">
+                                <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-xs text-[#202223]">
+                                  $
+                                </span>
+                                <input
+                                  type="number"
+                                  step="0.01"
+                                  min="0"
+                                  placeholder="0.00"
+                                  value={v.compareAtPrice ?? ''}
+                                  onChange={(e) => {
+                                    const nextCompare =
+                                      e.target.value === '' ? null : parseFloat(e.target.value);
+                                    setVariants((prev) =>
+                                      prev.map((item, i) =>
+                                        i === idx ? { ...item, compareAtPrice: nextCompare } : item
+                                      )
+                                    );
+                                  }}
+                                  className="no-spinner w-full h-8 pl-6 pr-2 text-xs text-[#202223] bg-white border border-[#c9cccf] rounded-lg focus:outline-none focus:border-[#1a1a1a] tabular-nums"
+                                />
+                              </div>
+                            </td>
+                            <td
                               className="py-2.5 px-3"
                               onClick={(e) => e.stopPropagation()}
                             >
@@ -2173,53 +2573,80 @@ function ProductFormInner({
                               )}
                             </td>
                             <td
+                              className="py-2.5 px-3"
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              {renderToggle(
+                                v.trackInventory ?? true,
+                                (next) =>
+                                  setVariants((prev) =>
+                                    prev.map((item, i) =>
+                                      i === idx ? { ...item, trackInventory: next } : item
+                                    )
+                                  ),
+                                ''
+                              )}
+                            </td>
+                            <td
                               className="py-2 px-3 w-24"
                               onClick={(e) => e.stopPropagation()}
                             >
-                              {(() => {
+                              {(v.trackInventory ?? true) ? (
+                                (() => {
+                                const defaultLocId =
+                                  locations.find((l) => l.isDefault)?.id ||
+                                  locations[0]?.id ||
+                                  '';
+                                const activeLocId = tableLocationId || defaultLocId;
+                                const displayedQty =
+                                  locations.length > 0 && activeLocId
+                                    ? (() => {
+                                        const found = v.locationInventory?.find(
+                                          (li) => li.locationId === activeLocId
+                                        );
+                                        if (found !== undefined) {
+                                          return Number(found.available) || 0;
+                                        }
+                                        return activeLocId === defaultLocId
+                                          ? (v.inventoryQuantity ?? 0)
+                                          : 0;
+                                      })()
+                                    : (v.inventoryQuantity ?? 0);
+
                                 const updateQty = (nextQty: number) => {
                                   const clamped = Math.max(0, nextQty);
-                                  const defaultLocId =
-                                    locations.find((l) => l.isDefault)?.id ||
-                                    locations[0]?.id ||
-                                    '';
                                   setVariants((prev) =>
                                     prev.map((item, i) => {
                                       if (i !== idx) return item;
-                                      if (locations.length > 0 && defaultLocId) {
-                                        const otherSum = locations
-                                          .filter((l) => l.id !== defaultLocId)
-                                          .reduce((s, l) => {
-                                            const found = item.locationInventory?.find(
-                                              (li) => li.locationId === l.id
-                                            );
-                                            return s + (Number(found?.available) || 0);
-                                          }, 0);
-                                        const nextLevels =
-                                          clamped >= otherSum
-                                            ? locations.map((l) => {
-                                                if (l.id === defaultLocId) {
-                                                  return {
-                                                    locationId: l.id,
-                                                    available: clamped - otherSum,
-                                                  };
-                                                }
-                                                const found = item.locationInventory?.find(
-                                                  (li) => li.locationId === l.id
-                                                );
-                                                return {
-                                                  locationId: l.id,
-                                                  available: Number(found?.available) || 0,
-                                                };
-                                              })
-                                            : locations.map((l) => ({
-                                                locationId: l.id,
-                                                available: l.id === defaultLocId ? clamped : 0,
-                                              }));
+                                      if (locations.length > 0 && activeLocId) {
+                                        const nextLevels = locations.map((l) => {
+                                          if (l.id === activeLocId) {
+                                            return { locationId: l.id, available: clamped };
+                                          }
+                                          const found = item.locationInventory?.find(
+                                            (li) => li.locationId === l.id
+                                          );
+                                          if (found !== undefined) {
+                                            return {
+                                              locationId: l.id,
+                                              available: Number(found.available) || 0,
+                                            };
+                                          }
+                                          return {
+                                            locationId: l.id,
+                                            available:
+                                              l.id === defaultLocId
+                                                ? Number(item.inventoryQuantity) || 0
+                                                : 0,
+                                          };
+                                        });
                                         return {
                                           ...item,
-                                          inventoryQuantity: clamped,
                                           locationInventory: nextLevels,
+                                          inventoryQuantity: nextLevels.reduce(
+                                            (s, li) => s + li.available,
+                                            0
+                                          ),
                                         };
                                       }
                                       return { ...item, inventoryQuantity: clamped };
@@ -2231,13 +2658,12 @@ function ProductFormInner({
                                     type="number"
                                     step="1"
                                     min="0"
-                                    value={v.inventoryQuantity ?? 0}
+                                    value={displayedQty}
                                     onKeyDown={(e) => {
                                       if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
                                         e.preventDefault();
                                         updateQty(
-                                          (v.inventoryQuantity ?? 0) +
-                                            (e.key === 'ArrowUp' ? 1 : -1)
+                                          displayedQty + (e.key === 'ArrowUp' ? 1 : -1)
                                         );
                                       }
                                     }}
@@ -2247,7 +2673,10 @@ function ProductFormInner({
                                     className="no-spinner w-full h-8 px-2.5 text-xs text-right text-[#202223] bg-white border border-[#c9cccf] rounded-lg focus:outline-none focus:border-[#1a1a1a] tabular-nums"
                                   />
                                 );
-                              })()}
+                              })()
+                              ) : (
+                                <span className="text-[11px] text-[#8c9196]">Not tracked</span>
+                              )}
                             </td>
                             <td
                               className="py-2 px-3 text-right"
@@ -2256,10 +2685,11 @@ function ProductFormInner({
                               <button
                                 type="button"
                                 onClick={() => openVariantModal(idx)}
-                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-[#d2d5d8] bg-white hover:bg-[#f6f6f7] text-[12px] font-medium text-[#202223] transition-colors cursor-pointer"
+                                aria-label="Edit variant"
+                                title="Edit variant"
+                                className="inline-flex items-center justify-center w-7 h-7 rounded-lg text-[#6d7175] hover:text-[#202223] hover:bg-[#f1f2f3] transition-colors cursor-pointer"
                               >
-                                <Pencil className="w-3 h-3 text-[#6d7175]" />
-                                Edit
+                                <Pencil className="w-3.5 h-3.5" />
                               </button>
                             </td>
                           </tr>
@@ -2275,100 +2705,94 @@ function ProductFormInner({
         </div >
       </AdminCard >
 
-      {/* Card 7: Search Engine Listing Preview (SEO) */}
-      < AdminCard
-        title="Search engine listing preview"
-        plainHeader
-        subtitle="Add a title and description to see how this product might appear in a search engine listing."
-      >
-        <div className="space-y-4">
-          {/* Google Snippet Live Preview */}
-          <div className="p-4 bg-[#f8f9fa] border border-[#dadce0] rounded-xl font-sans">
-            <p className="text-[11px] text-[#202124] truncate flex items-center gap-1">
-              <span>https://yourstore.com</span>
-              <span className="text-[#5f6368]">› products ›</span>
-              <span className="text-[#5f6368]">{handle || 'product-handle'}</span>
-            </p>
-            <h3 className="text-base text-[#1a0dab] hover:underline cursor-pointer truncate font-medium">
-              {seoTitle || title || 'Product Title'}
-            </h3>
-            <p className="text-xs text-[#4d5156] line-clamp-2 mt-0.5">
-              {seoDescription ||
-                description?.replace(/<[^>]*>?/gm, '').slice(0, 160) ||
-                'Add a meta description to let customers know what this product offers.'}
-            </p>
-          </div>
-
-          <div className="space-y-4 pt-2">
-            <AdminFormField label="Page title" optional>
-              <AdminInput
-                value={seoTitle}
-                onChange={(e) => setSeoTitle(e.target.value)}
-                placeholder={title || 'Product Title'}
-                maxLength={70}
-              />
-              <p className="text-[10px] text-[#6d7175] text-right">
-                {seoTitle.length} of 70 characters used
-              </p>
-            </AdminFormField>
-
-            <AdminFormField label="Meta description" optional>
-              <AdminTextarea
-                rows={3}
-                value={seoDescription}
-                onChange={(e) => setSeoDescription(e.target.value)}
-                placeholder="Brief description for search results..."
-                maxLength={160}
-              />
-              <p className="text-[10px] text-[#6d7175] text-right">
-                {seoDescription.length} of 160 characters used
-              </p>
-            </AdminFormField>
-
-            <AdminFormField label="URL and handle" optional>
-              <div className="flex items-center">
-                <span className="bg-[#f6f6f7] border border-r-0 border-[#c9cccf] rounded-l-lg px-3 py-2 text-xs text-[#6d7175]">
-                  /products/
-                </span>
-                <input
-                  type="text"
-                  value={handle}
-                  onChange={(e) => setHandle(slugify(e.target.value))}
-                  placeholder="product-handle"
-                  className="w-full bg-white text-xs border border-[#c9cccf] rounded-r-lg py-2 px-3 focus:outline-none focus:border-neutral-900"
-                />
-              </div>
-              {isEditing && (
-                <p className="text-[10px] text-amber-700 mt-1">
-                  Changing this URL handle will automatically create a 301 redirect from the previous handle.
-                </p>
-              )}
-            </AdminFormField>
-          </div>
-        </div>
-      </AdminCard >
-
       {/* Card 8: Custom Metafields */}
-      < AdminCard
-        title="Custom metafields"
+      <AdminCard
+        title={
+          <div className="flex items-center gap-1.5 text-sm font-semibold text-[#202223]">
+            <span>Custom metafields</span>
+            <button
+              type="button"
+              aria-label="Custom metafields info"
+              onMouseEnter={(e) => {
+                const rect = e.currentTarget.getBoundingClientRect();
+                const below = rect.top < 70;
+                setPriceTooltip({
+                  text: 'Add custom fields (text, description, image, color, date, number) and choose where to display them on the product.',
+                  top: below ? rect.bottom + 10 : rect.top - 10,
+                  left: rect.left + rect.width / 2,
+                  below,
+                });
+              }}
+              onMouseLeave={() => setPriceTooltip(null)}
+              className="text-[#8c9196] hover:text-[#1a1a1a] cursor-help transition-colors inline-flex items-center"
+            >
+              <HelpCircle className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        }
         plainHeader
-        subtitle="Add custom fields (text, description, image, color, date, number) and choose where to display them on the product."
         actions={
-          < AdminButton
+          <AdminButton
             size="sm"
             variant="secondary"
-            icon={< Plus className="w-3.5 h-3.5" />}
+            icon={<Plus className="w-3.5 h-3.5" />}
             onClick={handleAddMetafield}
           >
             Add metafield
-          </AdminButton >
+          </AdminButton>
         }
       >
-        {
-          metafields.length === 0 ? (
-            <p className="text-xs text-[#6d7175]">No custom metafields added.</p>
-          ) : (
+        {(() => {
+          const unusedStoreMetafields = availableMetafields.filter(
+            (am) => !metafields.some((m) => m.key.toLowerCase() === am.key.toLowerCase())
+          );
+          return (
             <div className="space-y-3">
+              <input
+                ref={metafieldFileRef}
+                type="file"
+                accept="image/*"
+                onChange={handleMetafieldImageUpload}
+                className="hidden"
+              />
+              {unusedStoreMetafields.length > 0 && (
+                <div className="flex flex-wrap items-center gap-1.5 pb-2 border-b border-[#f1f2f4]">
+                  <span className="text-[11px] font-medium text-[#6d7175] mr-1">
+                    Existing:
+                  </span>
+                  {unusedStoreMetafields.map((am) => {
+                    const label = am.key
+                      .replace(/_/g, ' ')
+                      .replace(/\b\w/g, (c) => c.toUpperCase());
+                    return (
+                      <button
+                        key={am.key}
+                        type="button"
+                        onClick={() =>
+                          setMetafields((prev) => [
+                            ...prev,
+                            {
+                              namespace: 'custom',
+                              key: am.key,
+                              type: am.type || 'single_line_text_field',
+                              value: am.type === 'boolean' ? 'false' : '',
+                            },
+                          ])
+                        }
+                        className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-[#d2d5d8] bg-white hover:bg-[#f6f6f7] text-[11px] font-medium text-[#202223] transition-colors cursor-pointer"
+                      >
+                        <Plus className="w-3 h-3 text-[#6d7175]" />
+                        <span>{label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              {metafields.length === 0 ? (
+                <p className="text-xs text-[#6d7175]">No custom metafields added.</p>
+              ) : (
+                <div className="space-y-3">
               {metafields.map((mf, idx) => {
                 const mfType = mf.type || 'single_line_text_field';
                 const displayTitle = mf.key
@@ -2381,7 +2805,7 @@ function ProductFormInner({
                     key={idx}
                     className="p-4 bg-[#fcfcfc] border border-[#e1e3e5] rounded-xl space-y-3"
                   >
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                       {/* Metafield Title */}
                       <div className="space-y-1">
                         <label className="block text-[11px] font-semibold text-[#6d7175]">
@@ -2423,59 +2847,34 @@ function ProductFormInner({
                         />
                       </div>
 
-                      {/* Field Type Dropdown */}
+                      {/* Field Type Dropdown + Remove */}
                       <div className="space-y-1">
                         <label className="block text-[11px] font-semibold text-[#6d7175]">
                           Field type
                         </label>
-                        <div className="relative">
-                          <select
-                            value={mfType}
-                            onChange={(e) => {
-                              const updated = [...metafields];
-                              updated[idx].type = e.target.value;
-                              if (e.target.value === 'boolean' && updated[idx].value !== 'true' && updated[idx].value !== 'false') {
-                                updated[idx].value = 'false';
-                              }
-                              setMetafields(updated);
-                            }}
-                            className="w-full appearance-none bg-white border border-[#c9cccf] rounded-lg pl-2.5 pr-7 py-1.5 text-xs text-[#202223] focus:outline-none focus:border-[#1a1a1a] cursor-pointer"
-                          >
-                            <option value="single_line_text_field">Single line text</option>
-                            <option value="multi_line_text_field">Description / Multi-line</option>
-                            <option value="image">Image</option>
-                            <option value="number_integer">Number (Integer)</option>
-                            <option value="number_decimal">Number (Decimal)</option>
-                            <option value="boolean">True / False</option>
-                            <option value="color">Color</option>
-                            <option value="date">Date</option>
-                            <option value="url">URL / Link</option>
-                          </select>
-                          <ChevronDown className="w-3.5 h-3.5 text-[#6d7175] absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
-                        </div>
-                      </div>
-
-                      {/* Show where in product */}
-                      <div className="space-y-1">
-                        <label className="block text-[11px] font-semibold text-[#6d7175]">
-                          Show on product
-                        </label>
                         <div className="flex items-center gap-1.5">
                           <div className="relative flex-1">
                             <select
-                              value={mf.namespace || 'custom'}
+                              value={mfType}
                               onChange={(e) => {
                                 const updated = [...metafields];
-                                updated[idx].namespace = e.target.value;
+                                updated[idx].type = e.target.value;
+                                if (e.target.value === 'boolean' && updated[idx].value !== 'true' && updated[idx].value !== 'false') {
+                                  updated[idx].value = 'false';
+                                }
                                 setMetafields(updated);
                               }}
                               className="w-full appearance-none bg-white border border-[#c9cccf] rounded-lg pl-2.5 pr-7 py-1.5 text-xs text-[#202223] focus:outline-none focus:border-[#1a1a1a] cursor-pointer"
                             >
-                              <option value="custom">Product details</option>
-                              <option value="specs">Specifications tab</option>
-                              <option value="accordion">Collapsible accordion</option>
-                              <option value="badge">Product highlight / badge</option>
-                              <option value="hidden">Admin only (hidden)</option>
+                              <option value="single_line_text_field">Single line text</option>
+                              <option value="multi_line_text_field">Description / Multi-line</option>
+                              <option value="image">Image</option>
+                              <option value="number_integer">Number (Integer)</option>
+                              <option value="number_decimal">Number (Decimal)</option>
+                              <option value="boolean">True / False</option>
+                              <option value="color">Color</option>
+                              <option value="date">Date</option>
+                              <option value="url">URL / Link</option>
                             </select>
                             <ChevronDown className="w-3.5 h-3.5 text-[#6d7175] absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
                           </div>
@@ -2509,43 +2908,76 @@ function ProductFormInner({
                           className="w-full px-3 py-2 bg-white text-xs border border-[#c9cccf] rounded-lg focus:outline-none focus:border-[#1a1a1a]"
                         />
                       ) : mfType === 'image' ? (
-                        <div className="flex items-center gap-3">
-                          {mf.value && (
-                            <div className="w-10 h-10 rounded-lg border border-[#e1e3e5] bg-white overflow-hidden relative shrink-0">
+                        <div className="flex flex-wrap items-center gap-3">
+                          <div className="w-14 h-14 rounded-xl border border-[#d2d5d8] bg-white overflow-hidden relative shrink-0 flex items-center justify-center">
+                            {mf.value ? (
                               <Image
                                 src={mf.value}
                                 alt={mf.key || 'Metafield image'}
                                 fill
-                                sizes="40px"
+                                sizes="56px"
                                 className="object-cover"
                               />
-                            </div>
-                          )}
-                          <input
-                            type="url"
-                            placeholder="Image URL (https://... or /uploads/...)"
-                            value={mf.value}
+                            ) : (
+                              <ImageIcon className="w-5 h-5 text-[#8c9196]" />
+                            )}
+                          </div>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <button
+                              type="button"
+                              disabled={metafieldUploadingIdx === idx}
+                              onClick={() => {
+                                metafieldUploadTargetRef.current = idx;
+                                metafieldFileRef.current?.click();
+                              }}
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#d2d5d8] bg-white hover:bg-[#f6f6f7] text-xs font-medium text-[#202223] disabled:opacity-50 cursor-pointer"
+                            >
+                              <Upload className="w-3.5 h-3.5 text-[#6d7175]" />
+                              {metafieldUploadingIdx === idx
+                                ? 'Uploading...'
+                                : mf.value
+                                  ? 'Change image'
+                                  : 'Upload image'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => openMediaLibraryModal(idx)}
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#d2d5d8] bg-white hover:bg-[#f6f6f7] text-xs font-medium text-[#202223] cursor-pointer"
+                            >
+                              <ImageIcon className="w-3.5 h-3.5 text-[#6d7175]" />
+                              Select from media
+                            </button>
+                            {mf.value && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const updated = [...metafields];
+                                  updated[idx].value = '';
+                                  setMetafields(updated);
+                                }}
+                                className="px-2.5 py-1.5 rounded-lg border border-[#d2d5d8] bg-white hover:bg-[#f6f6f7] text-xs font-medium text-[#6d7175] hover:text-[#202223] cursor-pointer"
+                              >
+                                Remove
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      ) : mfType === 'boolean' ? (
+                        <div className="relative w-40">
+                          <select
+                            value={mf.value === 'true' ? 'true' : 'false'}
                             onChange={(e) => {
                               const updated = [...metafields];
                               updated[idx].value = e.target.value;
                               setMetafields(updated);
                             }}
-                            className="flex-1 px-3 py-1.5 bg-white text-xs border border-[#c9cccf] rounded-lg focus:outline-none focus:border-[#1a1a1a]"
-                          />
+                            className="w-full appearance-none bg-white border border-[#c9cccf] rounded-lg pl-3 pr-8 py-1.5 text-xs text-[#202223] focus:outline-none focus:border-[#1a1a1a] cursor-pointer"
+                          >
+                            <option value="true">True</option>
+                            <option value="false">False</option>
+                          </select>
+                          <ChevronDown className="w-3.5 h-3.5 text-[#6d7175] absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                         </div>
-                      ) : mfType === 'boolean' ? (
-                        <select
-                          value={mf.value === 'true' ? 'true' : 'false'}
-                          onChange={(e) => {
-                            const updated = [...metafields];
-                            updated[idx].value = e.target.value;
-                            setMetafields(updated);
-                          }}
-                          className="w-40 bg-white border border-[#c9cccf] rounded-lg px-3 py-1.5 text-xs text-[#202223] focus:outline-none focus:border-[#1a1a1a] cursor-pointer"
-                        >
-                          <option value="true">True</option>
-                          <option value="false">False</option>
-                        </select>
                       ) : mfType === 'color' ? (
                         <div className="flex items-center gap-2">
                           <input
@@ -2602,189 +3034,305 @@ function ProductFormInner({
                   </div>
                 );
               })}
+                </div>
+              )}
             </div>
-          )
-        }
-      </AdminCard >
+          );
+        })()}
+      </AdminCard>
     </div >
 
   {/* Right Column: Sticky Sidebar Organization */ }
   < div className="lg:col-span-4 lg:sticky lg:top-6 space-y-5" >
     {/* Card: Status & Publishing */}
-    < AdminCard
+    <AdminCard
       plainHeader
       title={
-        < div className="flex items-center gap-1.5" >
+        <div className="flex items-center gap-1.5 text-sm font-semibold text-[#202223]">
           <span>Status</span>
-          <div className="relative group inline-flex items-center">
-            <Info className="w-3.5 h-3.5 text-[#8c9196] hover:text-[#1a1a1a] cursor-help transition-colors" />
-            <div className="pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity absolute left-0 bottom-full mb-2 w-56 px-3 py-2 bg-[#1a1a1a] text-white text-[11px] leading-relaxed font-medium rounded-lg shadow-lg z-50 border border-white/10">
-              {status === 'ACTIVE'
-                ? 'Active products can be published to your storefront.'
-                : status === 'DRAFT'
-                  ? 'Draft products are hidden from customers.'
-                  : 'Archived products are hidden and inactive.'}
-            </div>
-          </div>
-        </div >
+          <button
+            type="button"
+            aria-label="Status info"
+            onMouseEnter={(e) => {
+              const rect = e.currentTarget.getBoundingClientRect();
+              const text =
+                status === 'ACTIVE'
+                  ? 'Active products are visible in your online store.'
+                  : status === 'DRAFT'
+                    ? 'Draft products are hidden from customers.'
+                    : 'Archived products are hidden and inactive.';
+              const below = rect.top < 70;
+              setPriceTooltip({
+                text,
+                top: below ? rect.bottom + 10 : rect.top - 10,
+                left: rect.left + rect.width / 2,
+                below,
+              });
+            }}
+            onMouseLeave={() => setPriceTooltip(null)}
+            className="text-[#8c9196] hover:text-[#1a1a1a] cursor-help transition-colors inline-flex items-center"
+          >
+            <HelpCircle className="w-3.5 h-3.5" />
+          </button>
+        </div>
       }
     >
-      <div className="space-y-4">
-        <AdminFormField label="Product status">
-          <AdminSelect
-            value={status}
-            onChange={(e) => setStatus(e.target.value as any)}
-          >
-            <option value="ACTIVE">Active</option>
-            <option value="DRAFT">Draft</option>
-            <option value="ARCHIVED">Archived</option>
-          </AdminSelect>
-        </AdminFormField>
+      <div className="relative">
+        <AdminSelect
+          value={status}
+          onChange={(e) => setStatus(e.target.value as any)}
+          className="appearance-none pr-8"
+        >
+          <option value="ACTIVE">Active</option>
+          <option value="DRAFT">Draft</option>
+          <option value="ARCHIVED">Archived</option>
+        </AdminSelect>
+        <ChevronDown className="w-3.5 h-3.5 text-[#6d7175] absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
       </div>
-    </AdminCard >
+    </AdminCard>
 
     {/* Card: Organization */}
-    < AdminCard title="Product organization" plainHeader >
+    <AdminCard title="Product organization" plainHeader>
       <div className="space-y-4">
-        {/* Product Type */}
-        <AdminFormField label="Product type">
-          <AdminInput
-            value={productType}
-            onChange={(e) => setProductType(e.target.value)}
-            placeholder="e.g. Shirts, Shoes, Watches"
-          />
-        </AdminFormField>
-
-        {/* Vendor */}
+        {/* Vendor (Searchable & Creatable Dropdown) */}
         <AdminFormField label="Vendor">
-          <AdminInput
-            value={vendor}
-            onChange={(e) => setVendor(e.target.value)}
-            placeholder="e.g. Nike, Apple, In-House"
-          />
-        </AdminFormField>
-
-        {/* Collections Multi-Select */}
-        <div className="space-y-1.5 pt-2 border-t border-[#e1e3e5]">
-          <label className="block text-xs font-semibold text-[#202223]">
-            Collections
-          </label>
-          {collections.length === 0 ? (
-            <p className="text-[11px] text-[#6d7175]">No collections created yet.</p>
-          ) : (
-            <div className="max-h-40 overflow-y-auto space-y-1.5 border border-[#e1e3e5] rounded-lg p-2.5 bg-[#fcfcfc]">
-              {collections.map((col: any) => {
-                const isChecked = selectedCollections.includes(col.id);
-                return (
-                  <label
-                    key={col.id}
-                    className="flex items-center gap-2 cursor-pointer text-xs text-[#202223] hover:text-neutral-900"
-                  >
-                    <input
-                      type="checkbox"
-                      checked={isChecked}
-                      onChange={(e) => {
-                        if (e.target.checked) {
-                          setSelectedCollections([...selectedCollections, col.id]);
-                        } else {
-                          setSelectedCollections(
-                            selectedCollections.filter((id) => id !== col.id)
-                          );
-                        }
-                      }}
-                      className="w-3.5 h-3.5 rounded text-neutral-900 focus:ring-neutral-900"
-                    />
-                    <span>{col.title}</span>
-                  </label>
-                );
-              })}
-            </div>
-          )}
-        </div>
-
-        {/* Tags */}
-        <div className="space-y-1.5 pt-2 border-t border-[#e1e3e5]">
-          <label className="block text-xs font-semibold text-[#202223]">Tags</label>
-          <div className="flex items-center gap-1.5">
-            <AdminInput
-              placeholder="Add tag and press Enter"
-              value={newTagInput}
-              onChange={(e) => setNewTagInput(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                  e.preventDefault();
-                  handleAddTag();
+          <div className="relative">
+            <input
+              ref={vendorInputRef}
+              type="text"
+              value={vendor}
+              onFocus={() => {
+                if (vendorInputRef.current) {
+                  const rect = vendorInputRef.current.getBoundingClientRect();
+                  setVendorMenuPos({
+                    top: rect.bottom + 4,
+                    left: rect.left,
+                    width: rect.width,
+                  });
+                }
+                setVendorDropdownOpen(true);
+              }}
+              onChange={(e) => {
+                setVendor(e.target.value);
+                if (!vendorDropdownOpen && vendorInputRef.current) {
+                  const rect = vendorInputRef.current.getBoundingClientRect();
+                  setVendorMenuPos({
+                    top: rect.bottom + 4,
+                    left: rect.left,
+                    width: rect.width,
+                  });
+                  setVendorDropdownOpen(true);
                 }
               }}
-              className="text-xs"
+              placeholder="Select or add vendor..."
+              className="w-full bg-white text-xs sm:text-sm text-[#202223] placeholder:text-[#8c9196] border border-[#c9cccf] hover:border-[#a0a4a8] focus:outline-none focus:ring-2 focus:ring-neutral-900 focus:border-neutral-900 rounded-lg py-2 pl-3 pr-12 transition-colors"
             />
-            <AdminButton size="sm" variant="secondary" onClick={handleAddTag}>
-              Add
-            </AdminButton>
+            <div className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-1">
+              {vendor && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setVendor('');
+                    vendorInputRef.current?.focus();
+                  }}
+                  aria-label="Clear vendor"
+                  className="p-0.5 text-[#8c9196] hover:text-[#202223] cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  if (!vendorDropdownOpen && vendorInputRef.current) {
+                    const rect = vendorInputRef.current.getBoundingClientRect();
+                    setVendorMenuPos({
+                      top: rect.bottom + 4,
+                      left: rect.left,
+                      width: rect.width,
+                    });
+                  }
+                  setVendorDropdownOpen((prev) => !prev);
+                }}
+                aria-label="Toggle vendor list"
+                className="p-0.5 text-[#6d7175] hover:text-[#202223] cursor-pointer"
+              >
+                <ChevronDown className="w-3.5 h-3.5" />
+              </button>
+            </div>
           </div>
-          {tags.length > 0 && (
-            <div className="flex flex-wrap items-center gap-1.5 pt-1">
-              {tags.map((t) => (
+        </AdminFormField>
+
+        {/* Collections (Shopify-style pill box + searchable popover) */}
+        <div className="space-y-1.5">
+          <div className="flex items-center justify-between">
+            <label className="block text-xs font-semibold text-[#202223]">Collections</label>
+            <button
+              type="button"
+              onClick={() => {
+                if (collectionsBoxRef.current) {
+                  const rect = collectionsBoxRef.current.getBoundingClientRect();
+                  setCollectionsMenuPos({
+                    top: rect.bottom + 4,
+                    left: rect.left,
+                    width: rect.width,
+                  });
+                }
+                setCollectionsOpen((prev) => !prev);
+              }}
+              aria-label="Add or select collections"
+              title="Add or select collections"
+              className="text-[#6d7175] hover:text-[#202223] cursor-pointer"
+            >
+              <PlusCircle className="w-4 h-4" />
+            </button>
+          </div>
+          <div
+            ref={collectionsBoxRef}
+            onClick={() => {
+              if (collectionsBoxRef.current) {
+                const rect = collectionsBoxRef.current.getBoundingClientRect();
+                setCollectionsMenuPos({
+                  top: rect.bottom + 4,
+                  left: rect.left,
+                  width: rect.width,
+                });
+              }
+              setCollectionsOpen(true);
+            }}
+            className="min-h-[38px] rounded-xl border border-[#c9cccf] hover:border-[#8c9196] bg-white px-2.5 py-1.5 flex flex-wrap items-center gap-1.5 cursor-pointer transition-colors"
+          >
+            {selectedCollections.length === 0 ? (
+              <span className="text-xs text-[#8c9196] px-0.5">Select collections...</span>
+            ) : (
+              selectedCollections.map((colId) => {
+                const col = collectionsList.find((c: any) => c.id === colId);
+                if (!col) return null;
+                return (
+                  <span
+                    key={col.id}
+                    className="inline-flex items-center gap-1.5 bg-[#f1f2f4] text-[#202223] text-xs font-medium px-2.5 py-1 rounded-lg"
+                  >
+                    <span>{col.title}</span>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setSelectedCollections((prev) => prev.filter((id) => id !== col.id));
+                      }}
+                      className="text-[#6d7175] hover:text-[#202223] cursor-pointer"
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  </span>
+                );
+              })
+            )}
+          </div>
+        </div>
+
+        {/* Tags (Shopify-style pill box + searchable/creatable popover) */}
+        <div className="space-y-1.5">
+          <div className="flex items-center justify-between">
+            <label className="block text-xs font-semibold text-[#202223]">Tags</label>
+            <button
+              type="button"
+              onClick={() => {
+                if (tagsBoxRef.current) {
+                  const rect = tagsBoxRef.current.getBoundingClientRect();
+                  setTagsMenuPos({
+                    top: rect.bottom + 4,
+                    left: rect.left,
+                    width: rect.width,
+                  });
+                }
+                setTagsOpen((prev) => !prev);
+              }}
+              aria-label="Add or select tags"
+              title="Add or select tags"
+              className="text-[#6d7175] hover:text-[#202223] cursor-pointer"
+            >
+              <PlusCircle className="w-4 h-4" />
+            </button>
+          </div>
+          <div
+            ref={tagsBoxRef}
+            onClick={() => {
+              if (tagsBoxRef.current) {
+                const rect = tagsBoxRef.current.getBoundingClientRect();
+                setTagsMenuPos({
+                  top: rect.bottom + 4,
+                  left: rect.left,
+                  width: rect.width,
+                });
+              }
+              setTagsOpen(true);
+            }}
+            className="min-h-[38px] rounded-xl border border-[#c9cccf] hover:border-[#8c9196] bg-white px-2.5 py-1.5 flex flex-wrap items-center gap-1.5 cursor-pointer transition-colors"
+          >
+            {tags.length === 0 ? (
+              <span className="text-xs text-[#8c9196] px-0.5">Add or select tags...</span>
+            ) : (
+              tags.map((t) => (
                 <span
                   key={t}
-                  className="inline-flex items-center gap-1 bg-[#edeef0] text-[#202223] text-xs px-2 py-0.5 rounded-full"
+                  className="inline-flex items-center gap-1.5 bg-[#f1f2f4] text-[#202223] text-xs font-medium px-2.5 py-1 rounded-lg"
                 >
-                  {t}
+                  <span>{t}</span>
                   <button
                     type="button"
-                    onClick={() => handleRemoveTag(t)}
-                    className="hover:text-red-600"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleRemoveTag(t);
+                    }}
+                    className="text-[#6d7175] hover:text-[#202223] cursor-pointer"
                   >
                     <X className="w-3 h-3" />
                   </button>
                 </span>
-              ))}
-            </div>
-          )}
+              ))
+            )}
+          </div>
         </div>
       </div>
-    </AdminCard >
+    </AdminCard>
 
-    {/* Card: Theme Template */}
-    < AdminCard title="Theme template" plainHeader >
-      <AdminFormField label="Template">
-        <AdminSelect
-          value={template}
-          onChange={(e) => setTemplate(e.target.value)}
-        >
-          <option value="default">Default product</option>
-          <option value="featured">Featured product</option>
-          <option value="minimal">Minimal</option>
-          <option value="pre-order">Pre-order</option>
-        </AdminSelect>
-      </AdminFormField>
-    </AdminCard >
+    {/* Card: Search Engine Listing (SEO) */}
+    <AdminCard title="Search engine listing" plainHeader>
+      <div className="space-y-4">
+        <AdminFormField label="Page title">
+          <div>
+            <AdminInput
+              value={seoTitle}
+              onChange={(e) => setSeoTitle(e.target.value)}
+              placeholder={title || 'Product Title'}
+              maxLength={70}
+              className="block"
+            />
+            <p className="text-[10.5px] leading-tight text-[#6d7175] mt-0.5 text-right">
+              {seoTitle.length} of 70 characters used
+            </p>
+          </div>
+        </AdminFormField>
 
-    {/* Card: Activity Timeline (Audit Trail) */}
-    {
-      isEditing && initialProduct?.activities && (
-        <AdminCard title="Activity history" plainHeader>
-          {initialProduct.activities.length === 0 ? (
-            <p className="text-xs text-[#6d7175]">No activity logged yet.</p>
-          ) : (
-            <div className="space-y-3 max-h-60 overflow-y-auto">
-              {initialProduct.activities.map((act: any) => (
-                <div key={act.id} className="text-xs border-l-2 border-neutral-300 pl-3 py-1">
-                  <p className="font-semibold text-[#202223]">{act.action}</p>
-                  {act.description && (
-                    <p className="text-[11px] text-[#6d7175]">{act.description}</p>
-                  )}
-                  <p className="text-[10px] text-[#8c9196] mt-0.5">
-                    {act.actorName} • {new Date(act.createdAt).toLocaleString()}
-                  </p>
-                </div>
-              ))}
-            </div>
-          )}
-        </AdminCard>
-      )
-    }
-  </div >
+        <AdminFormField label="Meta description">
+          <div>
+            <AdminTextarea
+              rows={3}
+              value={seoDescription}
+              onChange={(e) => setSeoDescription(e.target.value)}
+              placeholder="Brief description for search results..."
+              maxLength={160}
+              className="block"
+            />
+            <p className="text-[10.5px] leading-tight text-[#6d7175] mt-0.5 text-right">
+              {seoDescription.length} of 160 characters used
+            </p>
+          </div>
+        </AdminFormField>
+      </div>
+    </AdminCard>
+  </div>
       </div >
 
       <AdminConfirmDialog
@@ -3364,7 +3912,17 @@ function ProductFormInner({
                 </div>
               </div>
 
-              {locations.length > 0 ? (
+              <div className="mt-3">
+                {renderToggle(
+                  variantDraft.trackInventory ?? true,
+                  (next) => setVariantDraft({ ...variantDraft, trackInventory: next }),
+                  'Track quantity'
+                )}
+              </div>
+
+              {(variantDraft.trackInventory ?? true) && (
+                <>
+                  {locations.length > 0 ? (
                 <div className="mt-3">
                   <div className="flex items-center justify-between mb-1.5">
                     <span className="text-[12px] font-medium text-[#202223]">
@@ -3474,18 +4032,16 @@ function ProductFormInner({
                   />
                 </div>
               )}
-              <div className="mt-3 flex flex-wrap gap-5">
-                {renderToggle(
-                  variantDraft.trackInventory ?? true,
-                  (next) => setVariantDraft({ ...variantDraft, trackInventory: next }),
-                  'Track quantity'
-                )}
-                {renderToggle(
-                  variantDraft.continueSellingOutOfStock ?? false,
-                  (next) => setVariantDraft({ ...variantDraft, continueSellingOutOfStock: next }),
-                  'Continue selling when out of stock'
-                )}
-              </div>
+                  <div className="mt-3">
+                    {renderToggle(
+                      variantDraft.continueSellingOutOfStock ?? false,
+                      (next) =>
+                        setVariantDraft({ ...variantDraft, continueSellingOutOfStock: next }),
+                      'Continue selling when out of stock'
+                    )}
+                  </div>
+                </>
+              )}
             </div>
 
             {/* Shipping */}
@@ -3523,18 +4079,21 @@ function ProductFormInner({
                     <label className="block text-[12px] font-medium text-[#202223] mb-1">
                       Unit
                     </label>
-                    <select
-                      value={variantDraft.weightUnit || 'kg'}
-                      onChange={(e) =>
-                        setVariantDraft({ ...variantDraft, weightUnit: e.target.value })
-                      }
-                      className="w-full px-3 py-1.5 rounded-lg border border-[#d2d5d8] bg-white text-[13px] text-[#202223] focus:outline-none focus:border-[#1a1a1a]"
-                    >
-                      <option value="kg">kg</option>
-                      <option value="g">g</option>
-                      <option value="lb">lb</option>
-                      <option value="oz">oz</option>
-                    </select>
+                    <div className="relative">
+                      <select
+                        value={variantDraft.weightUnit || 'kg'}
+                        onChange={(e) =>
+                          setVariantDraft({ ...variantDraft, weightUnit: e.target.value })
+                        }
+                        className="w-full appearance-none pl-3 pr-8 py-1.5 rounded-lg border border-[#d2d5d8] bg-white text-[13px] text-[#202223] focus:outline-none focus:border-[#1a1a1a] cursor-pointer"
+                      >
+                        <option value="kg">kg</option>
+                        <option value="g">g</option>
+                        <option value="lb">lb</option>
+                        <option value="oz">oz</option>
+                      </select>
+                      <ChevronDown className="w-3.5 h-3.5 text-[#6d7175] absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    </div>
                   </div>
                 </div>
               )}
@@ -3542,6 +4101,315 @@ function ProductFormInner({
           </div>
         )}
       </AdminModal>
+
+      {collectionsOpen && collectionsMenuPos && (
+        <AdminPortal>
+          <div
+            ref={collectionsMenuRef}
+            style={{
+              top: collectionsMenuPos.top,
+              left: collectionsMenuPos.left,
+              width: collectionsMenuPos.width,
+            }}
+            className="fixed z-[120] rounded-xl border border-[#e1e3e5] bg-white shadow-[0_12px_32px_rgba(0,0,0,0.14)] overflow-hidden"
+          >
+            <div className="p-2 border-b border-[#e1e3e5] flex items-center gap-2">
+              <Search className="w-3.5 h-3.5 text-[#6d7175] shrink-0" />
+              <input
+                type="text"
+                autoFocus
+                value={collectionSearch}
+                onChange={(e) => setCollectionSearch(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && collectionSearch.trim()) {
+                    e.preventDefault();
+                    const exact = collectionsList.find(
+                      (c: any) =>
+                        c.title.toLowerCase() === collectionSearch.trim().toLowerCase()
+                    );
+                    if (exact) {
+                      setSelectedCollections((prev) =>
+                        prev.includes(exact.id) ? prev : [...prev, exact.id]
+                      );
+                      setCollectionSearch('');
+                    } else {
+                      handleCreateCollectionQuick(collectionSearch);
+                    }
+                  }
+                }}
+                placeholder="Search or add collections"
+                className="w-full text-xs text-[#202223] placeholder:text-[#8c9196] focus:outline-none"
+              />
+            </div>
+            <div className="max-h-56 overflow-y-auto p-1.5 space-y-0.5">
+              {(() => {
+                const q = collectionSearch.trim().toLowerCase();
+                const filtered = collectionsList.filter((c: any) =>
+                  q ? c.title.toLowerCase().includes(q) : true
+                );
+                return filtered.length === 0 ? (
+                  <p className="px-2.5 py-2 text-xs text-[#6d7175]">No matching collections</p>
+                ) : (
+                  filtered.map((col: any) => {
+                    const checked = selectedCollections.includes(col.id);
+                    return (
+                      <button
+                        key={col.id}
+                        type="button"
+                        onClick={() => {
+                          setSelectedCollections((prev) =>
+                            checked ? prev.filter((id) => id !== col.id) : [...prev, col.id]
+                          );
+                        }}
+                        className={`w-full text-left px-2.5 py-2 rounded-lg text-xs flex items-center gap-2.5 transition-colors cursor-pointer ${
+                          checked
+                            ? 'bg-[#f1f2f4] font-semibold text-[#202223]'
+                            : 'text-[#202223] hover:bg-[#f6f6f7]'
+                        }`}
+                      >
+                        <span
+                          className={`w-4 h-4 rounded border flex items-center justify-center shrink-0 ${
+                            checked
+                              ? 'bg-[#1a1a1a] border-[#1a1a1a] text-white'
+                              : 'bg-white border-[#c9cccf] text-transparent'
+                          }`}
+                        >
+                          <Check className="w-3 h-3" strokeWidth={3} />
+                        </span>
+                        <span className="truncate">{col.title}</span>
+                      </button>
+                    );
+                  })
+                );
+              })()}
+            </div>
+            <button
+              type="button"
+              disabled={creatingCollection}
+              onClick={() => {
+                if (collectionSearch.trim()) {
+                  handleCreateCollectionQuick(collectionSearch);
+                } else {
+                  const name = window.prompt('New collection title');
+                  if (name?.trim()) handleCreateCollectionQuick(name);
+                }
+              }}
+              className="w-full px-3 py-2.5 border-t border-[#e1e3e5] bg-white hover:bg-[#f6f6f7] text-xs font-semibold text-[#202223] flex items-center gap-2 cursor-pointer disabled:opacity-50"
+            >
+              <PlusCircle className="w-4 h-4 text-[#6d7175]" />
+              <span>
+                {creatingCollection
+                  ? 'Adding...'
+                  : collectionSearch.trim()
+                    ? `Add "${collectionSearch.trim()}"`
+                    : 'Add new collection'}
+              </span>
+            </button>
+          </div>
+        </AdminPortal>
+      )}
+
+      {tagsOpen && tagsMenuPos && (
+        <AdminPortal>
+          <div
+            ref={tagsMenuRef}
+            style={{
+              top: tagsMenuPos.top,
+              left: tagsMenuPos.left,
+              width: tagsMenuPos.width,
+            }}
+            className="fixed z-[120] rounded-xl border border-[#e1e3e5] bg-white shadow-[0_12px_32px_rgba(0,0,0,0.14)] overflow-hidden"
+          >
+            <div className="p-2 border-b border-[#e1e3e5] flex items-center gap-2">
+              <Search className="w-3.5 h-3.5 text-[#6d7175] shrink-0" />
+              <input
+                type="text"
+                autoFocus
+                value={tagSearch}
+                onChange={(e) => setTagSearch(e.target.value)}
+                onKeyDown={(e) => {
+                  if ((e.key === 'Enter' || e.key === ',') && tagSearch.trim()) {
+                    e.preventDefault();
+                    const nextTag = tagSearch.trim().replace(/,$/, '');
+                    if (nextTag) {
+                      setTags((prev) => (prev.includes(nextTag) ? prev : [...prev, nextTag]));
+                      setAvailableTags((prev) =>
+                        Array.from(new Set([...prev, nextTag])).sort((a, b) => a.localeCompare(b))
+                      );
+                      setTagSearch('');
+                    }
+                  }
+                }}
+                placeholder="Search or add tags"
+                className="w-full text-xs text-[#202223] placeholder:text-[#8c9196] focus:outline-none"
+              />
+            </div>
+            <div className="max-h-56 overflow-y-auto p-1.5 space-y-0.5">
+              {(() => {
+                const q = tagSearch.trim().toLowerCase();
+                const allKnown = Array.from(new Set([...availableTags, ...tags])).sort((a, b) =>
+                  a.localeCompare(b)
+                );
+                const filtered = allKnown.filter((t) => (q ? t.toLowerCase().includes(q) : true));
+                return filtered.length === 0 ? (
+                  <p className="px-2.5 py-2 text-xs text-[#6d7175]">
+                    {tagSearch.trim() ? 'Press Enter to add this tag' : 'No tags yet'}
+                  </p>
+                ) : (
+                  filtered.map((t) => {
+                    const checked = tags.includes(t);
+                    return (
+                      <button
+                        key={t}
+                        type="button"
+                        onClick={() => {
+                          setTags((prev) =>
+                            checked ? prev.filter((item) => item !== t) : [...prev, t]
+                          );
+                        }}
+                        className={`w-full text-left px-2.5 py-2 rounded-lg text-xs flex items-center gap-2.5 transition-colors cursor-pointer ${
+                          checked
+                            ? 'bg-[#f1f2f4] font-semibold text-[#202223]'
+                            : 'text-[#202223] hover:bg-[#f6f6f7]'
+                        }`}
+                      >
+                        <span
+                          className={`w-4 h-4 rounded border flex items-center justify-center shrink-0 ${
+                            checked
+                              ? 'bg-[#1a1a1a] border-[#1a1a1a] text-white'
+                              : 'bg-white border-[#c9cccf] text-transparent'
+                          }`}
+                        >
+                          <Check className="w-3 h-3" strokeWidth={3} />
+                        </span>
+                        <span className="truncate">{t}</span>
+                      </button>
+                    );
+                  })
+                );
+              })()}
+            </div>
+            {tagSearch.trim() &&
+              !Array.from(new Set([...availableTags, ...tags])).some(
+                (t) => t.toLowerCase() === tagSearch.trim().toLowerCase()
+              ) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const nextTag = tagSearch.trim();
+                    setTags((prev) => (prev.includes(nextTag) ? prev : [...prev, nextTag]));
+                    setAvailableTags((prev) =>
+                      Array.from(new Set([...prev, nextTag])).sort((a, b) => a.localeCompare(b))
+                    );
+                    setTagSearch('');
+                  }}
+                  className="w-full px-3 py-2.5 border-t border-[#e1e3e5] bg-white hover:bg-[#f6f6f7] text-xs font-semibold text-[#202223] flex items-center gap-2 cursor-pointer"
+                >
+                  <PlusCircle className="w-4 h-4 text-[#6d7175]" />
+                  <span>Add &ldquo;{tagSearch.trim()}&rdquo;</span>
+                </button>
+              )}
+          </div>
+        </AdminPortal>
+      )}
+
+      {vendorDropdownOpen && vendorMenuPos && (
+        <AdminPortal>
+          <div
+            ref={vendorMenuRef}
+            style={{
+              top: vendorMenuPos.top,
+              left: vendorMenuPos.left,
+              width: vendorMenuPos.width,
+            }}
+            className="fixed z-[120] rounded-xl border border-[#e1e3e5] bg-white shadow-[0_12px_32px_rgba(0,0,0,0.12)] py-1.5 max-h-56 overflow-y-auto"
+          >
+            {(() => {
+              const q = vendor.trim().toLowerCase();
+              const filtered = availableVendors.filter((v) =>
+                q ? v.toLowerCase().includes(q) : true
+              );
+              const exactMatch = availableVendors.some(
+                (v) => v.toLowerCase() === vendor.trim().toLowerCase()
+              );
+              return (
+                <>
+                  {filtered.map((item) => {
+                    const isSelected = vendor.trim().toLowerCase() === item.toLowerCase();
+                    return (
+                      <div
+                        key={item}
+                        className={`group flex items-center justify-between px-2 py-1 hover:bg-[#f6f6f7] ${
+                          isSelected ? 'bg-[#f6f6f7]' : ''
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setVendor(item);
+                            setVendorDropdownOpen(false);
+                          }}
+                          className={`flex-1 text-left px-1 py-0.5 text-xs flex items-center gap-1.5 cursor-pointer truncate ${
+                            isSelected ? 'font-semibold text-[#202223]' : 'text-[#202223]'
+                          }`}
+                        >
+                          <span className="truncate">{item}</span>
+                          {isSelected && <Check className="w-3.5 h-3.5 text-[#1a1a1a] shrink-0" />}
+                        </button>
+                        <button
+                          type="button"
+                          title={`Remove ${item}`}
+                          aria-label={`Remove ${item}`}
+                          onClick={async (e) => {
+                            e.stopPropagation();
+                            setAvailableVendors((prev) => prev.filter((v) => v !== item));
+                            if (vendor.trim().toLowerCase() === item.toLowerCase()) {
+                              setVendor('');
+                            }
+                            try {
+                              await fetch(
+                                `/api/admin/vendors?name=${encodeURIComponent(item)}`,
+                                { method: 'DELETE' }
+                              );
+                            } catch {
+                              // ignore network errors
+                            }
+                          }}
+                          className="p-1 rounded text-[#8c9196] hover:text-red-600 hover:bg-red-50 opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer shrink-0"
+                        >
+                          <Trash2 className="w-3 h-3" />
+                        </button>
+                      </div>
+                    );
+                  })}
+                  {vendor.trim() && !exactMatch && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const next = vendor.trim();
+                        setAvailableVendors((prev) =>
+                          Array.from(new Set([...prev, next])).sort((a, b) => a.localeCompare(b))
+                        );
+                        setVendor(next);
+                        setVendorDropdownOpen(false);
+                      }}
+                      className="w-full text-left px-3 py-1.5 text-xs font-medium text-[#005bd3] hover:bg-[#f6f6f7] flex items-center gap-1.5 border-t border-[#f1f2f4] mt-1 pt-1.5 cursor-pointer"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>Add &ldquo;{vendor.trim()}&rdquo;</span>
+                    </button>
+                  )}
+                  {filtered.length === 0 && !vendor.trim() && (
+                    <div className="px-3 py-2 text-xs text-[#6d7175]">
+                      Type a vendor name to add it.
+                    </div>
+                  )}
+                </>
+              );
+            })()}
+          </div>
+        </AdminPortal>
+      )}
 
   {
     bulkMenuOpen && bulkMenuPos && (
@@ -3680,7 +4548,7 @@ function ProductFormInner({
       <AdminPortal>
         <div
           className={`fixed z-[120] -translate-x-1/2 ${priceTooltip.below ? '' : '-translate-y-full'
-            } px-3 py-2 rounded-xl bg-white text-[#202223] text-[11px] font-medium leading-relaxed shadow-[0_10px_30px_rgba(0,0,0,0.14)] border border-neutral-200 pointer-events-none whitespace-nowrap animate-in fade-in duration-100`}
+            } px-3 py-2 rounded-xl bg-white text-[#202223] text-[11px] font-medium leading-relaxed shadow-[0_10px_30px_rgba(0,0,0,0.14)] border border-neutral-200 pointer-events-none w-max max-w-[240px] whitespace-normal text-left animate-in fade-in duration-100`}
           style={{ top: priceTooltip.top, left: priceTooltip.left }}
         >
           {priceTooltip.text}

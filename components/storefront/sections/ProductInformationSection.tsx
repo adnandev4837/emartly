@@ -19,6 +19,8 @@ interface ProductInfoProps {
     blockType?: string;
     customText?: string;
     content?: string;
+    metafieldKey?: string;
+    metafieldDisplay?: string;
   }>;
   product?: any; // Dynamic product injected from page context
 }
@@ -269,6 +271,124 @@ export default function ProductInformationSection({
                     )}
                   </div>
                 );
+
+              case 'custom_metafield': {
+                const allCustom = (product?.metafields || []).filter(
+                  (m: any) => m.namespace !== 'product_data' && m.value
+                );
+                const keyFilter = (block.metafieldKey || '').trim().toLowerCase();
+                const matched = keyFilter
+                  ? allCustom.filter((m: any) => (m.key || '').toLowerCase() === keyFilter)
+                  : allCustom;
+                if (matched.length === 0) return null;
+
+                const formatTitle = (k: string) =>
+                  k.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+
+                const renderVal = (m: any) => {
+                  if (m.type === 'image') {
+                    return (
+                      <img
+                        src={m.value}
+                        alt={formatTitle(m.key)}
+                        className="w-16 h-16 object-cover rounded border border-gray-200 mt-1"
+                      />
+                    );
+                  }
+                  if (m.type === 'color') {
+                    return (
+                      <span className="inline-flex items-center gap-1.5">
+                        <span
+                          className="w-3.5 h-3.5 rounded-full border border-gray-300 inline-block"
+                          style={{ backgroundColor: m.value }}
+                        />
+                        <span>{m.value}</span>
+                      </span>
+                    );
+                  }
+                  if (m.type === 'url') {
+                    return (
+                      <a
+                        href={m.value}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-emerald-700 underline"
+                      >
+                        {m.value}
+                      </a>
+                    );
+                  }
+                  if (m.type === 'boolean') {
+                    return m.value === 'true' ? 'Yes' : 'No';
+                  }
+                  return m.value;
+                };
+
+                if (block.metafieldDisplay === 'badge') {
+                  return (
+                    <div key={block.id} className="flex flex-wrap gap-2 pt-2">
+                      {matched.map((m: any, i: number) => (
+                        <span
+                          key={m.id || m.key + i}
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-gray-100 text-gray-800 text-xs font-medium"
+                        >
+                          <span className="text-gray-500">{formatTitle(m.key)}:</span>
+                          <span>{renderVal(m)}</span>
+                        </span>
+                      ))}
+                    </div>
+                  );
+                }
+
+                if (block.metafieldDisplay === 'collapsible') {
+                  const isMetaOpen = openTab === block.id;
+                  return (
+                    <div key={block.id} className="border-t border-gray-200 pt-3">
+                      <button
+                        type="button"
+                        onClick={() => setOpenTab(isMetaOpen ? null : (block.id || ''))}
+                        className="w-full flex items-center justify-between text-left py-2 group"
+                      >
+                        <span className="text-xs font-semibold uppercase tracking-wider text-gray-900 group-hover:text-emerald-700 transition-colors">
+                          {block.customText || (matched.length === 1 ? formatTitle(matched[0].key) : 'Specifications')}
+                        </span>
+                        <ChevronDown
+                          className={`w-3.5 h-3.5 text-gray-400 transition-transform ${
+                            isMetaOpen ? 'rotate-180 text-emerald-700' : ''
+                          }`}
+                        />
+                      </button>
+                      {isMetaOpen && (
+                        <div className="pt-1 pb-3 space-y-2 text-xs text-gray-600">
+                          {matched.map((m: any, i: number) => (
+                            <div key={m.id || m.key + i}>
+                              {matched.length > 1 && (
+                                <span className="font-semibold text-gray-900 mr-1.5">
+                                  {formatTitle(m.key)}:
+                                </span>
+                              )}
+                              <span>{renderVal(m)}</span>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  );
+                }
+
+                return (
+                  <div key={block.id} className="space-y-2 pt-3 border-t border-gray-100">
+                    {matched.map((m: any, i: number) => (
+                      <div key={m.id || m.key + i} className="text-xs text-gray-700">
+                        <span className="font-semibold text-gray-900 mr-1.5">
+                          {formatTitle(m.key)}:
+                        </span>
+                        <span>{renderVal(m)}</span>
+                      </div>
+                    ))}
+                  </div>
+                );
+              }
 
               case 'trust_badges':
                 return (
