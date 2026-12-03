@@ -41,6 +41,9 @@ export default async function EditCollectionPage(
   ]);
 
   if (!collection) notFound();
+  if (collection.handle === 'uncategorized') {
+    redirect('/admin/collections');
+  }
 
   return <CollectionForm initialCollection={collection} allProducts={allProducts} />;
 }

@@ -29,6 +29,7 @@ export interface ProductVariantInput {
   option1?: string | null;
   option2?: string | null;
   option3?: string | null;
+  locationInventory?: Array<{ locationId: string; available: number }>;
 }
 
 export interface ProductMetafieldInput {
@@ -65,6 +66,7 @@ export interface ProductCreateInput {
   publishedOnlineStore?: boolean;
   publishedAt?: Date | string | null;
   taxable?: boolean;
+  template?: string | null;
   seoTitle?: string | null;
   seoDescription?: string | null;
   
@@ -75,6 +77,7 @@ export interface ProductCreateInput {
   sku?: string | null;
   barcode?: string | null;
   inventoryQuantity?: number;
+  locationInventory?: Array<{ locationId: string; available: number }>;
   trackInventory?: boolean;
   continueSellingOutOfStock?: boolean;
 

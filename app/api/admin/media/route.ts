@@ -35,6 +35,7 @@ export async function POST(request: Request) {
         fileUrl: body.fileUrl,
         fileType: body.fileType || 'image',
         altText: body.altText || body.fileName,
+        folderId: body.folderId || null,
       });
 
       return NextResponse.json({ success: true, media });
@@ -80,6 +81,10 @@ export async function POST(request: Request) {
       await fs.writeFile(path.join(uploadDir, filename), buffer);
 
       const fileUrl = `/uploads/${filename}`;
+      const folderIdValue = formData.get('folderId');
+      const folderId =
+        typeof folderIdValue === 'string' && folderIdValue.trim() ? folderIdValue.trim() : null;
+
       const media = await settingsService.createMedia({
         fileName: file.name,
         fileUrl,
@@ -87,6 +92,7 @@ export async function POST(request: Request) {
         fileSize: file.size,
         mimeType: file.type,
         altText: file.name,
+        folderId,
       });
 
       return NextResponse.json({ success: true, media });
@@ -95,6 +101,26 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Unsupported Content-Type' }, { status: 400 });
   } catch (error: any) {
     return NextResponse.json({ error: error.message || 'Failed to upload media' }, { status: 500 });
+  }
+}
+
+export async function PATCH(request: Request) {
+  try {
+    const admin = await getAdminSession();
+    if (!admin) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+
+    const body = await request.json();
+    const ids: string[] = Array.isArray(body.ids) ? body.ids : body.id ? [body.id] : [];
+    if (ids.length === 0) {
+      return NextResponse.json({ error: 'Media id(s) required' }, { status: 400 });
+    }
+
+    const folderId = body.folderId ? String(body.folderId) : null;
+    await settingsService.moveMediaToFolder(ids, folderId);
+
+    return NextResponse.json({ success: true });
+  } catch (error: any) {
+    return NextResponse.json({ error: error.message || 'Failed to move media' }, { status: 500 });
   }
 }
 

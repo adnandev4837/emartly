@@ -41,17 +41,32 @@ export function AdminPageHeader({
 
       {/* Main Header Row */}
       <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-4">
-        <div className="min-w-0">
-          <div className="flex items-center gap-2.5 flex-wrap">
-            {typeof title === 'string' ? (
-              <h1 className="text-xl sm:text-2xl font-bold text-[#202223] tracking-tight truncate">
-                {title}
-              </h1>
-            ) : (
-              title
-            )}
-            {badge && <div className="shrink-0">{badge}</div>}
-          </div>
+        <div className="min-w-0 flex-1">
+          {typeof title === 'string' ? (
+            <h1
+              className={`font-bold text-[#202223] tracking-tight [overflow-wrap:anywhere] leading-snug ${
+                title.length > 160
+                  ? 'text-xs sm:text-sm'
+                  : title.length > 100
+                    ? 'text-sm sm:text-base'
+                    : title.length > 50
+                      ? 'text-base sm:text-lg'
+                      : 'text-xl sm:text-2xl'
+              }`}
+            >
+              <span>{title}</span>
+              {badge && (
+                <span className="inline-flex align-middle ml-2.5 -translate-y-px">
+                  {badge}
+                </span>
+              )}
+            </h1>
+          ) : (
+            <div className="flex items-center gap-2.5 flex-wrap">
+              {title}
+              {badge && <div className="shrink-0">{badge}</div>}
+            </div>
+          )}
           {subtitle && (
             <div className="text-xs sm:text-sm text-[#6d7175] mt-1 max-w-2xl">
               {subtitle}

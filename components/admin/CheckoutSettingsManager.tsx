@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import { CheckCircle2, AlertCircle } from 'lucide-react';
-import { AdminCard, AdminToggle } from '@/components/admin/ui';
+import { AdminCard, AdminToggle, useAdminToast } from '@/components/admin/ui';
 import ImageUploadField from '@/components/admin/ui/ImageUploadField';
 import { AdminSaveBar } from '@/components/admin/ui/AdminSaveBar';
 
@@ -37,19 +37,16 @@ export default function CheckoutSettingsManager({
   const [settings, setSettings] = useState<CheckoutSettings>(initialSettings);
   const [savedSettings, setSavedSettings] = useState<CheckoutSettings>(initialSettings);
   const [loading, setLoading] = useState(false);
-  const [successMessage, setSuccessMessage] = useState('');
-  const [errorMessage, setErrorMessage] = useState('');
+  const { showToast } = useAdminToast();
 
   const isDirty = JSON.stringify(settings) !== JSON.stringify(savedSettings);
 
   const showNotification = (msg: string) => {
-    setSuccessMessage(msg);
-    setTimeout(() => setSuccessMessage(''), 3000);
+    showToast(msg, 'success');
   };
 
   const showError = (msg: string) => {
-    setErrorMessage(msg);
-    setTimeout(() => setErrorMessage(''), 4000);
+    showToast(msg, 'error');
   };
 
   const saveSettings = async () => {
@@ -86,21 +83,6 @@ export default function CheckoutSettingsManager({
         onSave={saveSettings}
         onDiscard={() => setSettings(savedSettings)}
       />
-
-      {/* Notifications */}
-      {successMessage && (
-        <div className="flex items-center gap-2 px-4 py-3 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-xl text-xs font-medium">
-          <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-          <span>{successMessage}</span>
-        </div>
-      )}
-
-      {errorMessage && (
-        <div className="flex items-center gap-2 px-4 py-3 bg-rose-50 border border-rose-200 text-rose-800 rounded-xl text-xs font-medium">
-          <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
-          <span>{errorMessage}</span>
-        </div>
-      )}
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Left Column: Branding & Order Policies */}

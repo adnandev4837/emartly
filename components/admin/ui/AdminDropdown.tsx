@@ -13,7 +13,7 @@ export interface DropdownItem {
 }
 
 export interface AdminDropdownProps {
-  trigger: React.ReactNode;
+  trigger: React.ReactNode | ((isOpen: boolean) => React.ReactNode);
   items?: DropdownItem[];
   children?: React.ReactNode;
   align?: 'left' | 'right';
@@ -59,18 +59,18 @@ export function AdminDropdown({
   return (
     <div className={`relative inline-block text-left ${className}`} ref={dropdownRef}>
       <div onClick={() => setIsOpen((prev) => !prev)} className="cursor-pointer">
-        {trigger}
+        {typeof trigger === 'function' ? trigger(isOpen) : trigger}
       </div>
 
       {isOpen && (
         <div
-          className={`absolute ${alignClasses} mt-1.5 ${width} rounded-xl bg-white shadow-xl border border-neutral-200 py-1.5 z-40 focus:outline-none animate-in fade-in zoom-in-95 duration-100`}
+          className={`absolute ${alignClasses} mt-1.5 ${width} rounded-xl bg-white shadow-xl border border-neutral-200 overflow-hidden z-40 focus:outline-none animate-in fade-in zoom-in-95 duration-100`}
         >
           {items ? (
-            <div className="py-0.5">
+            <div>
               {items.map((item, idx) => {
                 if (item.divider) {
-                  return <div key={idx} className="my-1 border-t border-neutral-100" />;
+                  return <div key={idx} className="border-t border-neutral-100" />;
                 }
 
                 const itemContent = (

@@ -15,3 +15,4 @@ export * from './AdminSaveBar';
 export * from './AdminConfirmDialog';
 export { default as ImageUploadField } from './ImageUploadField';
 export * from './ImageUploadField';
+export * from './RichTextEditor';

@@ -1,31 +1,29 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
   Plus,
   Percent,
   Search,
-  Tag,
-  Zap,
-  MoreVertical,
+  MoreHorizontal,
   Copy,
-  Edit2,
+  Pencil,
   Trash2,
-  Power,
-  Calendar,
+  X,
   CheckCircle2,
-  Clock,
-  AlertTriangle,
-  XCircle,
-  Truck,
-  ShoppingBag,
-  Layers,
-  ArrowUpDown,
-  Filter,
+  Ban,
+  SlidersHorizontal,
+  Check,
+  Loader2,
 } from 'lucide-react';
-import { formatPrice } from '@/lib/utilities';
+import {
+  AdminPageHeader,
+  AdminEmptyState,
+  AdminConfirmDialog,
+  AdminDropdown,
+} from '@/components/admin/ui';
 
 interface DiscountRecord {
   id: string;
@@ -39,25 +37,28 @@ interface DiscountRecord {
   valueType: string;
   value: number;
   maximumDiscountAmount?: number | null;
-  minimumPurchaseAmount?: number | null;
-  minimumQuantity?: number | null;
   minimumRequirementType: string;
   minimumRequirementValue: number;
-  appliesTo: string;
   startsAt: string;
   endsAt?: string | null;
   usageLimit?: number | null;
   usageCount: number;
-  oncePerCustomer: boolean;
-  customerEligibility?: string;
-  combinesWithProductDiscounts: boolean;
-  combinesWithOrderDiscounts: boolean;
-  combinesWithShippingDiscounts: boolean;
   isActive: boolean;
   createdAt: string;
-  _count?: { usages: number };
-  targets?: Array<{ targetType: string; targetId: string }>;
-  conditions?: Array<{ conditionType: string; value: string }>;
+}
+
+function formatDiscountValue(d: DiscountRecord) {
+  if (d.valueType === 'FREE') return 'Free shipping';
+  if (d.valueType === 'PERCENTAGE') return `${d.value}% off`;
+  if (d.valueType === 'FIXED_PRICE') return `$${d.value.toFixed(2)} / item`;
+  if (d.valueType === 'BUY_X_GET_Y') return 'Buy X Get Y';
+  return `$${d.value.toFixed(2)} off`;
+}
+
+function formatCategoryLabel(category: DiscountRecord['category']) {
+  if (category === 'PRODUCT') return 'Product';
+  if (category === 'SHIPPING') return 'Shipping';
+  return 'Order';
 }
 
 export default function AdminDiscountsPage() {
@@ -66,23 +67,58 @@ export default function AdminDiscountsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
-  // Filters & Search
+  // Search & Filter
   const [searchQuery, setSearchQuery] = useState('');
-  const [activeTab, setActiveTab] = useState<'ALL' | 'ACTIVE' | 'SCHEDULED' | 'EXPIRED' | 'DISABLED' | 'AUTOMATIC' | 'CODE'>('ALL');
-  const [categoryFilter, setCategoryFilter] = useState<'ALL' | 'PRODUCT' | 'ORDER' | 'SHIPPING'>('ALL');
-  const [sortBy, setSortBy] = useState<'newest' | 'oldest' | 'usage' | 'title'>('newest');
+  const [statusFilters, setStatusFilters] = useState<
+    Array<'ACTIVE' | 'SCHEDULED' | 'EXPIRED' | 'DISABLED'>
+  >([]);
+  const [filterOpen, setFilterOpen] = useState(false);
+  const filterRef = useRef<HTMLDivElement>(null);
 
-  // Action Menu state
-  const [activeMenuId, setActiveMenuId] = useState<string | null>(null);
-  const [actionLoading, setActionLoading] = useState<string | null>(null);
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (filterRef.current && !filterRef.current.contains(e.target as Node)) {
+        setFilterOpen(false);
+      }
+    };
+    if (filterOpen) {
+      document.addEventListener('mousedown', handleClickOutside);
+    }
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, [filterOpen]);
+
+  const toggleStatusFilter = (status: 'ACTIVE' | 'SCHEDULED' | 'EXPIRED' | 'DISABLED') => {
+    setStatusFilters((prev) =>
+      prev.includes(status) ? prev.filter((s) => s !== status) : [...prev, status]
+    );
+  };
+
+  // Selection & Actions
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [togglingId, setTogglingId] = useState<string | null>(null);
+  const [bulkUpdating, setBulkUpdating] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<DiscountRecord | null>(null);
+  const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+
+  const handleCopyCode = (code: string, id: string, e: React.MouseEvent) => {
+    e.stopPropagation();
+    navigator.clipboard?.writeText(code);
+    setCopiedId(id);
+    setTimeout(() => {
+      setCopiedId((prev) => (prev === id ? null : prev));
+    }, 1500);
+  };
 
   const fetchDiscounts = async () => {
     setLoading(true);
+    setError('');
     try {
       const res = await fetch('/api/admin/discounts');
       if (!res.ok) throw new Error('Failed to load discounts');
       const data = await res.json();
-      setDiscounts(data);
+      setDiscounts(Array.isArray(data) ? data : []);
     } catch (err: any) {
       setError(err.message || 'Error loading discounts');
     } finally {
@@ -94,457 +130,535 @@ export default function AdminDiscountsPage() {
     fetchDiscounts();
   }, []);
 
-  // Quick Action Handlers
-  const handleToggle = async (id: string, e: React.MouseEvent) => {
-    e.stopPropagation();
-    setActionLoading(id);
-    setActiveMenuId(null);
+  const handleToggle = async (discount: DiscountRecord) => {
+    if (togglingId === discount.id) return;
+    setTogglingId(discount.id);
     try {
-      const res = await fetch(`/api/admin/discounts/${id}/toggle`, { method: 'POST' });
+      const res = await fetch(`/api/admin/discounts/${discount.id}/toggle`, {
+        method: 'POST',
+      });
+      if (res.ok) {
+        await fetchDiscounts();
+      }
+    } finally {
+      setTogglingId(null);
+    }
+  };
+
+  const handleDuplicate = async (id: string) => {
+    try {
+      const res = await fetch(`/api/admin/discounts/${id}/duplicate`, {
+        method: 'POST',
+      });
       if (res.ok) {
         await fetchDiscounts();
       }
     } catch (err) {
       console.error(err);
-    } finally {
-      setActionLoading(null);
     }
   };
 
-  const handleDuplicate = async (id: string, e: React.MouseEvent) => {
-    e.stopPropagation();
-    setActionLoading(id);
-    setActiveMenuId(null);
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget || deleting) return;
+    setDeleting(true);
     try {
-      const res = await fetch(`/api/admin/discounts/${id}/duplicate`, { method: 'POST' });
+      const res = await fetch(`/api/admin/discounts/${deleteTarget.id}`, {
+        method: 'DELETE',
+      });
       if (res.ok) {
-        await fetchDiscounts();
+        setDiscounts((prev) => prev.filter((d) => d.id !== deleteTarget.id));
+        setSelectedIds((prev) => prev.filter((id) => id !== deleteTarget.id));
       }
-    } catch (err) {
-      console.error(err);
+      setDeleteTarget(null);
     } finally {
-      setActionLoading(null);
+      setDeleting(false);
     }
   };
 
-  const handleDelete = async (id: string, title: string, e: React.MouseEvent) => {
-    e.stopPropagation();
-    if (!confirm(`Are you sure you want to delete discount "${title}"? This action cannot be undone.`)) {
-      return;
-    }
-    setActionLoading(id);
-    setActiveMenuId(null);
+  const handleConfirmBulkDelete = async () => {
+    if (selectedIds.length === 0 || deleting) return;
+    setDeleting(true);
     try {
-      const res = await fetch(`/api/admin/discounts/${id}`, { method: 'DELETE' });
-      if (res.ok) {
-        await fetchDiscounts();
-      }
-    } catch (err) {
-      console.error(err);
+      const results = await Promise.all(
+        selectedIds.map((id) => fetch(`/api/admin/discounts/${id}`, { method: 'DELETE' }))
+      );
+      const deletedSet = new Set(selectedIds.filter((_, idx) => results[idx]?.ok));
+      setDiscounts((prev) => prev.filter((d) => !deletedSet.has(d.id)));
+      setSelectedIds([]);
+      setBulkDeleteOpen(false);
     } finally {
-      setActionLoading(null);
+      setDeleting(false);
     }
   };
 
-  // Filter & Sort Logic
-  const filteredDiscounts = discounts
-    .filter((d) => {
-      // Tab filter
-      if (activeTab === 'ACTIVE' && d.computedStatus !== 'ACTIVE') return false;
-      if (activeTab === 'SCHEDULED' && d.computedStatus !== 'SCHEDULED') return false;
-      if (activeTab === 'EXPIRED' && d.computedStatus !== 'EXPIRED') return false;
-      if (activeTab === 'DISABLED' && d.computedStatus !== 'DISABLED') return false;
-      if (activeTab === 'AUTOMATIC' && d.method !== 'AUTOMATIC') return false;
-      if (activeTab === 'CODE' && d.method !== 'CODE') return false;
+  const handleBulkToggle = async (enable: boolean) => {
+    if (selectedIds.length === 0 || bulkUpdating) return;
+    setBulkUpdating(true);
+    try {
+      const targets = discounts.filter(
+        (d) => selectedIds.includes(d.id) && d.isActive !== enable
+      );
+      await Promise.all(
+        targets.map((d) => fetch(`/api/admin/discounts/${d.id}/toggle`, { method: 'POST' }))
+      );
+      await fetchDiscounts();
+      setSelectedIds([]);
+    } finally {
+      setBulkUpdating(false);
+    }
+  };
 
-      // Category filter
-      if (categoryFilter !== 'ALL' && d.category !== categoryFilter) return false;
+  const normalizedQuery = searchQuery.trim().toLowerCase();
+  const filteredDiscounts = discounts.filter((d) => {
+    if (statusFilters.length > 0 && !statusFilters.includes(d.computedStatus)) return false;
+    if (!normalizedQuery) return true;
+    return (
+      d.title.toLowerCase().includes(normalizedQuery) ||
+      (d.code ? d.code.toLowerCase().includes(normalizedQuery) : false)
+    );
+  });
 
-      // Search query
-      if (searchQuery.trim()) {
-        const q = searchQuery.toLowerCase();
-        const matchesTitle = d.title.toLowerCase().includes(q);
-        const matchesCode = d.code ? d.code.toLowerCase().includes(q) : false;
-        const matchesDesc = d.description ? d.description.toLowerCase().includes(q) : false;
-        if (!matchesTitle && !matchesCode && !matchesDesc) return false;
-      }
+  const filteredIds = filteredDiscounts.map((d) => d.id);
+  const allSelected =
+    filteredIds.length > 0 && filteredIds.every((id) => selectedIds.includes(id));
 
-      return true;
-    })
-    .sort((a, b) => {
-      if (sortBy === 'newest') return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
-      if (sortBy === 'oldest') return new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
-      if (sortBy === 'usage') return b.usageCount - a.usageCount;
-      if (sortBy === 'title') return a.title.localeCompare(b.title);
-      return 0;
-    });
+  const toggleSelect = (id: string) => {
+    setSelectedIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
+  };
 
-  // Analytics Metrics Summary
-  const totalCount = discounts.length;
-  const activeCount = discounts.filter((d) => d.computedStatus === 'ACTIVE').length;
-  const automaticCount = discounts.filter((d) => d.method === 'AUTOMATIC').length;
-  const totalRedemptions = discounts.reduce((sum, d) => sum + d.usageCount, 0);
+  const toggleSelectAll = () => {
+    if (allSelected) {
+      setSelectedIds((prev) => prev.filter((id) => !filteredIds.includes(id)));
+    } else {
+      setSelectedIds((prev) => Array.from(new Set([...prev, ...filteredIds])));
+    }
+  };
 
   return (
-    <div className="space-y-6 max-w-7xl mx-auto pb-12" onClick={() => setActiveMenuId(null)}>
-      {/* Header Banner */}
-      <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-4">
-        <div>
-          <div className="flex items-center gap-2">
-            <h1 className="text-2xl font-bold text-gray-900 tracking-tight">Discounts & Promotions</h1>
-            <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-gray-100 text-gray-700">
-              {totalCount} Total
-            </span>
-          </div>
-          <p className="text-xs text-gray-500 mt-1">
-            Create and manage product discounts, order discounts, shipping promotions, and payment conditions.
-          </p>
+    <div className="space-y-6">
+      <AdminPageHeader
+        title="Discounts"
+        subtitle="Create and manage discount codes and automatic storefront promotions."
+        primaryAction={
+          <Link
+            href="/admin/discounts/new"
+            className="inline-flex items-center gap-1.5 px-4 py-2 bg-[var(--brand-primary,#1a1a1a)] hover:opacity-90 text-white rounded-xl text-xs font-semibold shadow-xs transition-all"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            <span>Create discount</span>
+          </Link>
+        }
+      />
+
+      {error && (
+        <div className="p-3.5 bg-red-50 border border-red-200 rounded-xl text-xs text-red-700">
+          {error}
+        </div>
+      )}
+
+      {/* Discounts List Card */}
+      <div className="bg-white rounded-2xl border border-[#e1e3e5] shadow-2xs">
+        {/* Card Header: Bulk Actions OR Search + Status Filter */}
+        <div className="px-5 py-3.5 border-b border-[#f1f2f4] rounded-t-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          {selectedIds.length > 0 ? (
+            <div className="flex items-center justify-between gap-3 w-full">
+              <div className="flex items-center gap-3">
+                <input
+                  type="checkbox"
+                  checked={allSelected}
+                  onChange={toggleSelectAll}
+                  aria-label="Select all discounts"
+                  className="w-4 h-4 rounded border-[#c9cccf] accent-[var(--brand-primary,#1a1a1a)] cursor-pointer"
+                />
+                <span className="text-xs font-semibold text-[#202223]">
+                  {selectedIds.length}{' '}
+                  {selectedIds.length === 1 ? 'discount' : 'discounts'} selected
+                </span>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setSelectedIds([])}
+                  className="px-3.5 h-8 text-xs font-semibold text-[#202223] bg-white border border-[#c9cccf] rounded-lg hover:bg-[#f6f6f7] transition-colors shadow-2xs cursor-pointer"
+                >
+                  Clear
+                </button>
+
+                <AdminDropdown
+                  align="right"
+                  width="w-52"
+                  trigger={
+                    <button
+                      type="button"
+                      disabled={bulkUpdating}
+                      className="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-white border border-[#c9cccf] hover:bg-[#f6f6f7] text-[#202223] shadow-2xs transition-colors cursor-pointer disabled:opacity-50"
+                      aria-label="Bulk actions"
+                    >
+                      <MoreHorizontal className="w-4 h-4" />
+                    </button>
+                  }
+                  items={[
+                    {
+                      label: 'Activate selected',
+                      icon: <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />,
+                      onClick: () => handleBulkToggle(true),
+                    },
+                    {
+                      label: 'Deactivate selected',
+                      icon: <Ban className="w-3.5 h-3.5 text-neutral-500" />,
+                      onClick: () => handleBulkToggle(false),
+                    },
+                    { label: '', divider: true },
+                    {
+                      label: `Delete selected (${selectedIds.length})`,
+                      icon: <Trash2 className="w-3.5 h-3.5 text-red-500" />,
+                      destructive: true,
+                      onClick: () => setBulkDeleteOpen(true),
+                    },
+                  ]}
+                />
+              </div>
+            </div>
+          ) : (
+            <>
+              <div className="flex items-center gap-3 flex-1 sm:max-w-md">
+                {filteredDiscounts.length > 0 && (
+                  <input
+                    type="checkbox"
+                    checked={allSelected}
+                    onChange={toggleSelectAll}
+                    aria-label="Select all discounts"
+                    className="w-4 h-4 rounded border-[#c9cccf] accent-[var(--brand-primary,#1a1a1a)] cursor-pointer shrink-0"
+                  />
+                )}
+                <div className="relative flex-1">
+                  <Search className="w-4 h-4 text-[#8c9196] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="Search discounts or codes..."
+                    className="w-full pl-10 pr-9 py-2 bg-[#f6f6f7] focus:bg-white border border-transparent focus:border-[#c9cccf] rounded-xl text-xs text-[#202223] placeholder:text-[#8c9196] focus:outline-none transition-all"
+                  />
+                  {searchQuery && (
+                    <button
+                      type="button"
+                      onClick={() => setSearchQuery('')}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-[#8c9196] hover:text-[#202223] cursor-pointer"
+                      aria-label="Clear search"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              <div className="relative" ref={filterRef}>
+                <button
+                  type="button"
+                  onClick={() => setFilterOpen((prev) => !prev)}
+                  aria-label="Filter discounts"
+                  title="Filter discounts"
+                  className={`relative inline-flex items-center justify-center w-9 h-9 rounded-lg transition-colors cursor-pointer ${
+                    filterOpen || statusFilters.length > 0
+                      ? 'bg-[#f1f2f4] text-[#202223]'
+                      : 'text-[#6d7175] hover:text-[#202223] hover:bg-[#f1f2f4]'
+                  }`}
+                >
+                  <SlidersHorizontal className="w-4 h-4" />
+                  {statusFilters.length > 0 && (
+                    <span className="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-[var(--brand-primary,#1a1a1a)]" />
+                  )}
+                </button>
+
+                {filterOpen && (
+                  <div className="absolute right-0 mt-1.5 w-52 rounded-xl bg-white shadow-xl border border-neutral-200 py-2 z-40 animate-in fade-in zoom-in-95 duration-100">
+                    <div className="px-3.5 py-1.5 flex items-center justify-between">
+                      <span className="text-[11px] font-semibold text-[#6d7175] uppercase tracking-wider">
+                        Status
+                      </span>
+                      {statusFilters.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setStatusFilters([])}
+                          className="text-[11px] font-medium text-[var(--brand-secondary,#0284c7)] hover:underline cursor-pointer"
+                        >
+                          Reset
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="mt-1 space-y-0.5">
+                      {(
+                        [
+                          { id: 'ACTIVE', label: 'Active' },
+                          { id: 'SCHEDULED', label: 'Scheduled' },
+                          { id: 'EXPIRED', label: 'Expired' },
+                          { id: 'DISABLED', label: 'Disabled' },
+                        ] as const
+                      ).map((opt) => {
+                        const checked = statusFilters.includes(opt.id);
+                        return (
+                          <label
+                            key={opt.id}
+                            className="flex items-center gap-2.5 px-3.5 py-1.5 text-xs text-[#202223] hover:bg-[#f6f6f7] cursor-pointer"
+                          >
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={() => toggleStatusFilter(opt.id)}
+                              className="w-3.5 h-3.5 rounded border-[#c9cccf] accent-[var(--brand-primary,#1a1a1a)] cursor-pointer"
+                            />
+                            <span className={checked ? 'font-semibold' : 'font-medium'}>
+                              {opt.label}
+                            </span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+              </div>
+            </>
+          )}
         </div>
 
-        <Link
-          href="/admin/discounts/new"
-          className="px-4 py-2 bg-[var(--brand-primary,#1a1a1a)] hover:opacity-90 text-white rounded-lg text-xs font-semibold shadow-sm transition-all self-start sm:self-auto"
-        >
-          Create Discount
-        </Link>
-      </div>
-
-      {/* Top Metric Cards */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-        <div className="bg-white p-4 rounded-xl border border-gray-200/80 shadow-sm">
-          <span className="text-[11px] font-semibold text-gray-400 uppercase tracking-wide">Active Deals</span>
-          <p className="text-2xl font-bold text-emerald-700 mt-1">{activeCount}</p>
-          <p className="text-[11px] text-gray-500 mt-0.5">Currently applying</p>
-        </div>
-        <div className="bg-white p-4 rounded-xl border border-gray-200/80 shadow-sm">
-          <span className="text-[11px] font-semibold text-gray-400 uppercase tracking-wide">Automatic Rules</span>
-          <p className="text-2xl font-bold text-indigo-600 mt-1">{automaticCount}</p>
-          <p className="text-[11px] text-gray-500 mt-0.5">No code required</p>
-        </div>
-        <div className="bg-white p-4 rounded-xl border border-gray-200/80 shadow-sm">
-          <span className="text-[11px] font-semibold text-gray-400 uppercase tracking-wide">Discount Codes</span>
-          <p className="text-2xl font-bold text-gray-900 mt-1">{totalCount - automaticCount}</p>
-          <p className="text-[11px] text-gray-500 mt-0.5">Entered at checkout</p>
-        </div>
-        <div className="bg-white p-4 rounded-xl border border-gray-200/80 shadow-sm">
-          <span className="text-[11px] font-semibold text-gray-400 uppercase tracking-wide">Total Redemptions</span>
-          <p className="text-2xl font-bold text-gray-900 mt-1">{totalRedemptions}</p>
-          <p className="text-[11px] text-gray-500 mt-0.5">Orders with discounts</p>
-        </div>
-      </div>
-
-      {/* Table Container Card */}
-      <div className="bg-white rounded-xl border border-gray-200/80 shadow-sm overflow-hidden">
-        {/* Navigation Tabs */}
-        <div className="border-b border-gray-200 px-4 pt-3 flex flex-wrap gap-2 text-xs font-medium">
-          {[
-            { id: 'ALL', label: 'All Discounts' },
-            { id: 'ACTIVE', label: 'Active' },
-            { id: 'SCHEDULED', label: 'Scheduled' },
-            { id: 'EXPIRED', label: 'Expired' },
-            { id: 'DISABLED', label: 'Disabled' },
-            { id: 'AUTOMATIC', label: 'Automatic Discounts' },
-            { id: 'CODE', label: 'Discount Codes' },
-          ].map((tab) => (
-            <button
-              key={tab.id}
-              onClick={() => setActiveTab(tab.id as any)}
-              className={`pb-3 px-2 border-b-2 font-medium transition-colors ${
-                activeTab === tab.id
-                  ? 'border-emerald-700 text-emerald-800 font-bold'
-                  : 'border-transparent text-gray-500 hover:text-gray-800 hover:border-gray-300'
-              }`}
-            >
-              {tab.label}
-            </button>
-          ))}
-        </div>
-
-        {/* Filter and Search Bar */}
-        <div className="p-4 bg-gray-50/50 border-b border-gray-200 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
-          <div className="relative flex-1 max-w-md">
-            <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
-              placeholder="Filter by title, code, or description..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full pl-9 pr-4 py-2 border border-gray-200 rounded-lg text-xs bg-white text-gray-900 focus:outline-none focus:ring-1 focus:ring-emerald-600 focus:border-emerald-600"
+        {/* Content */}
+        {loading ? (
+          <div className="py-16 flex items-center justify-center">
+            <Loader2
+              className="w-8 h-8 animate-spin"
+              style={{ color: 'var(--brand-primary, #1a1a1a)' }}
             />
           </div>
-
-          <div className="flex items-center gap-2">
-            {/* Category Dropdown */}
-            <select
-              value={categoryFilter}
-              onChange={(e) => setCategoryFilter(e.target.value as any)}
-              className="px-3 py-2 border border-gray-200 rounded-lg text-xs bg-white text-gray-700 focus:outline-none focus:ring-1 focus:ring-emerald-600"
-            >
-              <option value="ALL">All Categories</option>
-              <option value="PRODUCT">Product Discounts</option>
-              <option value="ORDER">Order Discounts</option>
-              <option value="SHIPPING">Shipping Discounts</option>
-            </select>
-
-            {/* Sort Dropdown */}
-            <select
-              value={sortBy}
-              onChange={(e) => setSortBy(e.target.value as any)}
-              className="px-3 py-2 border border-gray-200 rounded-lg text-xs bg-white text-gray-700 focus:outline-none focus:ring-1 focus:ring-emerald-600"
-            >
-              <option value="newest">Sort: Newest First</option>
-              <option value="oldest">Sort: Oldest First</option>
-              <option value="usage">Sort: Most Used</option>
-              <option value="title">Sort: Title A-Z</option>
-            </select>
-          </div>
-        </div>
-
-        {/* Table Content */}
-        {loading ? (
-          <div className="p-12 text-center text-xs text-gray-400">Loading discount promotions...</div>
+        ) : discounts.length === 0 ? (
+          <AdminEmptyState
+            title="No discounts yet"
+            description="Create discount codes or automatic promotions to boost conversions."
+            icon={<Percent className="w-6 h-6 text-[#8c9196]" />}
+            primaryAction={
+              <Link
+                href="/admin/discounts/new"
+                className="inline-flex items-center gap-1.5 px-4 py-2 bg-[var(--brand-primary,#1a1a1a)] hover:opacity-90 text-white rounded-xl text-xs font-semibold shadow-xs transition-all"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Create discount</span>
+              </Link>
+            }
+          />
         ) : filteredDiscounts.length === 0 ? (
-          <div className="p-12 text-center space-y-3">
-            <div className="w-12 h-12 rounded-full bg-gray-100 text-gray-400 flex items-center justify-center mx-auto">
-              <Percent className="w-6 h-6" />
-            </div>
-            <h3 className="text-sm font-bold text-gray-900">No discounts found</h3>
-            <p className="text-xs text-gray-500 max-w-sm mx-auto">
-              No promotions matched your active filter or search criteria. Try modifying your search or create a new discount.
-            </p>
-            <Link
-              href="/admin/discounts/new"
-              className="inline-flex items-center px-4 py-2 bg-[var(--brand-primary,#1a1a1a)] hover:opacity-90 text-white rounded-lg text-xs font-semibold shadow-sm transition-all"
-            >
-              Create Discount
-            </Link>
-          </div>
+          <AdminEmptyState
+            title="No discounts found"
+            description="Try adjusting your search or status filter."
+            icon={<Search className="w-6 h-6 text-[#8c9196]" />}
+            primaryAction={
+              <button
+                type="button"
+                onClick={() => {
+                  setSearchQuery('');
+                  setStatusFilters([]);
+                }}
+                className="px-4 py-2 text-xs font-semibold text-[#202223] bg-white border border-[#c9cccf] rounded-xl hover:bg-[#f6f6f7] transition-colors shadow-2xs cursor-pointer"
+              >
+                Clear filters
+              </button>
+            }
+          />
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-gray-50 text-gray-500 uppercase tracking-wider font-semibold border-b border-gray-200">
-                <tr>
-                  <th className="py-3 px-4">Discount</th>
-                  <th className="py-3 px-4">Category & Method</th>
-                  <th className="py-3 px-4">Value</th>
-                  <th className="py-3 px-4">Eligibility & Conditions</th>
-                  <th className="py-3 px-4">Status</th>
-                  <th className="py-3 px-4">Usage</th>
-                  <th className="py-3 px-4 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-gray-100">
-                {filteredDiscounts.map((discount) => {
-                  const isAuto = discount.method === 'AUTOMATIC';
-                  const hasPaymentCondition = discount.conditions?.some((c) => c.conditionType === 'PAYMENT_METHOD');
-                  const hasShippingCondition = discount.conditions?.some((c) => c.conditionType === 'SHIPPING_METHOD');
+          <div className="divide-y divide-[#f1f2f4]">
+            {filteredDiscounts.map((discount) => {
+              const isSelected = selectedIds.includes(discount.id);
+              const isActive = discount.computedStatus === 'ACTIVE';
+              const isDisabled = discount.computedStatus === 'DISABLED';
 
-                  return (
-                    <tr
-                      key={discount.id}
-                      onClick={() => router.push(`/admin/discounts/${discount.id}`)}
-                      className="hover:bg-gray-50/80 transition-colors cursor-pointer group"
+              return (
+                <div
+                  key={discount.id}
+                  onClick={() => router.push(`/admin/discounts/${discount.id}/edit`)}
+                  className={`group px-5 py-1.5 flex items-center justify-between gap-4 transition-all cursor-pointer last:rounded-b-2xl ${
+                    isSelected ? 'bg-[#f4f6f8]' : 'hover:bg-[#fafafa]'
+                  }`}
+                >
+                  {/* Left: Checkbox + Title, Value & Meta */}
+                  <div className="flex items-center gap-4 min-w-0 flex-1">
+                    <div
+                      className="flex items-center shrink-0"
+                      onClick={(e) => e.stopPropagation()}
                     >
-                      {/* Title & Code */}
-                      <td className="py-3.5 px-4">
-                        <div className="space-y-1">
-                          <p className="font-bold text-gray-900 group-hover:text-emerald-700 transition-colors text-sm">
-                            {discount.title}
-                          </p>
-                          {discount.code ? (
-                            <div className="inline-flex items-center gap-1.5 bg-gray-100 px-2 py-0.5 rounded font-mono font-bold text-gray-800 border border-gray-200 text-[11px]">
-                              <Tag className="w-3 h-3 text-emerald-600" />
-                              <span>{discount.code}</span>
-                            </div>
-                          ) : (
-                            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded border border-indigo-100">
-                              <Zap className="w-3 h-3" /> Automatic (Applied at checkout)
-                            </span>
-                          )}
-                          {discount.description && (
-                            <p className="text-[11px] text-gray-400 line-clamp-1">{discount.description}</p>
-                          )}
-                        </div>
-                      </td>
+                      <input
+                        type="checkbox"
+                        checked={isSelected}
+                        onChange={() => toggleSelect(discount.id)}
+                        aria-label={`Select ${discount.title}`}
+                        className="w-4 h-4 rounded border-[#c9cccf] accent-[var(--brand-primary,#1a1a1a)] cursor-pointer"
+                      />
+                    </div>
 
-                      {/* Category & Method */}
-                      <td className="py-3.5 px-4">
-                        <div className="space-y-1">
+                    <div className={`min-w-0 flex-1 ${isDisabled ? 'opacity-70' : ''}`}>
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <p className="text-[14px] font-semibold text-[#202223] group-hover:text-[var(--brand-primary,#1a1a1a)] transition-colors truncate">
+                          {discount.title}
+                        </p>
+                        <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[10.5px] font-semibold bg-[#f3f4f6] text-[#202223] shrink-0">
+                          {formatDiscountValue(discount)}
+                        </span>
+                      </div>
+
+                      <div className="flex items-center gap-1.5 mt-0.5 text-[11.5px] text-[#6d7175] flex-wrap">
+                        {discount.code ? (
+                          <span className="inline-flex items-center gap-1 font-mono text-[#202223]">
+                            <span>{discount.code}</span>
+                            <button
+                              type="button"
+                              onClick={(e) => handleCopyCode(discount.code!, discount.id, e)}
+                              className="p-0.5 text-[#8c9196] hover:text-[#202223] rounded transition-colors cursor-pointer"
+                              title="Copy discount code"
+                            >
+                              {copiedId === discount.id ? (
+                                <Check className="w-3 h-3 text-emerald-600" />
+                              ) : (
+                                <Copy className="w-3 h-3" />
+                              )}
+                            </button>
+                          </span>
+                        ) : (
+                          <span className="font-mono text-[#202223]">Automatic</span>
+                        )}
+                        <span>·</span>
+                        <span>{formatCategoryLabel(discount.category)}</span>
+                        <span>·</span>
+                        <span>
+                          {discount.usageCount}
+                          {discount.usageLimit ? ` / ${discount.usageLimit}` : ''} used
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Right: Status Toggle & Actions */}
+                  <div
+                    className="flex items-center gap-3 shrink-0"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    {discount.computedStatus === 'SCHEDULED' ||
+                    discount.computedStatus === 'EXPIRED' ? (
+                      <span
+                        className={`hidden sm:inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium border ${
+                          discount.computedStatus === 'SCHEDULED'
+                            ? 'bg-blue-50 text-blue-700 border-blue-200/70'
+                            : 'bg-amber-50 text-amber-700 border-amber-200/70'
+                        }`}
+                      >
+                        <span
+                          className={`w-1.5 h-1.5 rounded-full ${
+                            discount.computedStatus === 'SCHEDULED'
+                              ? 'bg-blue-500'
+                              : 'bg-amber-500'
+                          }`}
+                        />
+                        <span>
+                          {discount.computedStatus === 'SCHEDULED' ? 'Scheduled' : 'Expired'}
+                        </span>
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={isActive}
+                        disabled={togglingId === discount.id}
+                        onClick={() => handleToggle(discount)}
+                        title={isActive ? 'Active — click to disable' : 'Disabled — click to enable'}
+                        className="inline-flex items-center gap-2 cursor-pointer disabled:opacity-50"
+                      >
+                        <span
+                          className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors duration-200 ${
+                            isActive ? 'bg-[var(--brand-primary,#1a1a1a)]' : 'bg-[#d2d5d8]'
+                          }`}
+                        >
                           <span
-                            className={`inline-block px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wide ${
-                              discount.category === 'PRODUCT'
-                                ? 'bg-purple-50 text-purple-700 border border-purple-200'
-                                : discount.category === 'SHIPPING'
-                                ? 'bg-teal-50 text-teal-700 border border-teal-200'
-                                : 'bg-blue-50 text-blue-700 border border-blue-200'
+                            className={`inline-block h-3.5 w-3.5 rounded-full bg-white shadow-xs transition-transform duration-200 ${
+                              isActive ? 'translate-x-[18px]' : 'translate-x-[3px]'
                             }`}
-                          >
-                            {discount.category} DISCOUNT
-                          </span>
-                          <p className="text-[11px] text-gray-500 font-medium">
-                            {isAuto ? 'Automatic Application' : 'Coupon Code'}
-                          </p>
-                        </div>
-                      </td>
+                          />
+                        </span>
+                        <span
+                          className={`hidden sm:inline text-xs font-medium w-[62px] text-left ${
+                            isActive ? 'text-[#202223]' : 'text-[#8c9196]'
+                          }`}
+                        >
+                          {isActive ? 'Active' : 'Disabled'}
+                        </span>
+                      </button>
+                    )}
 
-                      {/* Value */}
-                      <td className="py-3.5 px-4">
-                        <div className="space-y-0.5">
-                          <p className="font-bold text-gray-900 text-sm">
-                            {discount.valueType === 'FREE'
-                              ? 'Free Shipping'
-                              : discount.valueType === 'PERCENTAGE'
-                              ? `${discount.value}% Off`
-                              : discount.valueType === 'FIXED_PRICE'
-                              ? `$${discount.value.toFixed(2)} per item`
-                              : discount.valueType === 'BUY_X_GET_Y'
-                              ? 'Buy X Get Y'
-                              : `$${discount.value.toFixed(2)} Off`}
-                          </p>
-                          {discount.maximumDiscountAmount && (
-                            <p className="text-[10px] text-gray-400">
-                              Cap: ${discount.maximumDiscountAmount.toFixed(2)}
-                            </p>
-                          )}
-                        </div>
-                      </td>
-
-                      {/* Eligibility & Conditions */}
-                      <td className="py-3.5 px-4 text-gray-600">
-                        <div className="space-y-1 text-[11px]">
-                          {discount.minimumRequirementType === 'AMOUNT' && (
-                            <p className="text-gray-700">Min. subtotal: ${discount.minimumRequirementValue.toFixed(2)}</p>
-                          )}
-                          {discount.minimumRequirementType === 'QUANTITY' && (
-                            <p className="text-gray-700">Min. items: {discount.minimumRequirementValue}</p>
-                          )}
-                          {hasPaymentCondition && (
-                            <span className="inline-block px-1.5 py-0.5 bg-amber-50 text-amber-800 font-semibold rounded text-[10px] border border-amber-200">
-                              Payment condition
-                            </span>
-                          )}
-                          {hasShippingCondition && (
-                            <span className="inline-block px-1.5 py-0.5 bg-blue-50 text-blue-800 font-semibold rounded text-[10px] border border-blue-200 ml-1">
-                              Shipping condition
-                            </span>
-                          )}
-                          {discount.customerEligibility && discount.customerEligibility !== 'ALL' && (
-                            <p className="text-[10px] text-gray-500 capitalize">
-                              For: {discount.customerEligibility.replace('_', ' ').toLowerCase()}
-                            </p>
-                          )}
-                        </div>
-                      </td>
-
-                      {/* Status */}
-                      <td className="py-3.5 px-4">
-                        {discount.computedStatus === 'ACTIVE' && (
-                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                            <CheckCircle2 className="w-3 h-3 text-emerald-600" /> Active
-                          </span>
-                        )}
-                        {discount.computedStatus === 'SCHEDULED' && (
-                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-blue-50 text-blue-700 border border-blue-200">
-                            <Clock className="w-3 h-3 text-blue-600" /> Scheduled
-                          </span>
-                        )}
-                        {discount.computedStatus === 'EXPIRED' && (
-                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-700 border border-amber-200">
-                            <AlertTriangle className="w-3 h-3 text-amber-600" /> Expired
-                          </span>
-                        )}
-                        {discount.computedStatus === 'DISABLED' && (
-                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-gray-100 text-gray-600 border border-gray-200">
-                            <XCircle className="w-3 h-3 text-gray-400" /> Disabled
-                          </span>
-                        )}
-                      </td>
-
-                      {/* Usage */}
-                      <td className="py-3.5 px-4 text-gray-600">
-                        <div>
-                          <p className="font-semibold text-gray-900">
-                            {discount.usageCount}{' '}
-                            <span className="font-normal text-gray-400">
-                              {discount.usageLimit ? `/ ${discount.usageLimit}` : 'used'}
-                            </span>
-                          </p>
-                          {discount.usageLimit && (
-                            <div className="w-20 bg-gray-100 rounded-full h-1.5 mt-1 overflow-hidden">
-                              <div
-                                className="bg-emerald-600 h-full rounded-full"
-                                style={{
-                                  width: `${Math.min(
-                                    100,
-                                    Math.round((discount.usageCount / discount.usageLimit) * 100)
-                                  )}%`,
-                                }}
-                              />
-                            </div>
-                          )}
-                        </div>
-                      </td>
-
-                      {/* Actions */}
-                      <td className="py-3.5 px-4 text-right relative" onClick={(e) => e.stopPropagation()}>
-                        <div className="inline-block text-left">
+                    <div className="flex items-center pl-1 border-l border-[#eceef0]">
+                      <AdminDropdown
+                        align="right"
+                        width="w-44"
+                        trigger={
                           <button
-                            onClick={() => setActiveMenuId(activeMenuId === discount.id ? null : discount.id)}
-                            className="p-1.5 text-gray-400 hover:text-gray-700 hover:bg-gray-100 rounded-lg transition-colors"
+                            type="button"
+                            className="inline-flex items-center justify-center w-8 h-8 text-[#6d7175] hover:text-[#202223] hover:bg-[#f1f2f4] rounded-lg transition-colors cursor-pointer"
+                            aria-label={`Actions for ${discount.title}`}
                           >
-                            <MoreVertical className="w-4 h-4" />
+                            <MoreHorizontal className="w-4 h-4" />
                           </button>
-
-                          {activeMenuId === discount.id && (
-                            <div className="origin-top-right absolute right-4 mt-1 w-44 rounded-xl shadow-lg bg-white ring-1 ring-black ring-opacity-5 z-20 py-1.5 text-xs text-gray-700 divide-y divide-gray-100">
-                              <div className="py-1">
-                                <Link
-                                  href={`/admin/discounts/${discount.id}`}
-                                  className="flex items-center gap-2 px-3.5 py-2 hover:bg-gray-50 text-gray-800"
-                                >
-                                  <Percent className="w-3.5 h-3.5 text-gray-400" /> View Analytics
-                                </Link>
-                                <Link
-                                  href={`/admin/discounts/${discount.id}/edit`}
-                                  className="flex items-center gap-2 px-3.5 py-2 hover:bg-gray-50 text-gray-800"
-                                >
-                                  <Edit2 className="w-3.5 h-3.5 text-gray-400" /> Edit Discount
-                                </Link>
-                                <button
-                                  onClick={(e) => handleDuplicate(discount.id, e)}
-                                  className="w-full text-left flex items-center gap-2 px-3.5 py-2 hover:bg-gray-50 text-gray-800"
-                                >
-                                  <Copy className="w-3.5 h-3.5 text-gray-400" /> Duplicate
-                                </button>
-                              </div>
-
-                              <div className="py-1">
-                                <button
-                                  onClick={(e) => handleToggle(discount.id, e)}
-                                  className="w-full text-left flex items-center gap-2 px-3.5 py-2 hover:bg-gray-50 text-gray-800"
-                                >
-                                  <Power className="w-3.5 h-3.5 text-gray-400" />
-                                  {discount.isActive ? 'Disable Discount' : 'Enable Discount'}
-                                </button>
-                                <button
-                                  onClick={(e) => handleDelete(discount.id, discount.title, e)}
-                                  className="w-full text-left flex items-center gap-2 px-3.5 py-2 hover:bg-rose-50 text-rose-600"
-                                >
-                                  <Trash2 className="w-3.5 h-3.5 text-rose-500" /> Delete
-                                </button>
-                              </div>
-                            </div>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+                        }
+                        items={[
+                          {
+                            label: 'Edit discount',
+                            icon: <Pencil className="w-3.5 h-3.5" />,
+                            href: `/admin/discounts/${discount.id}/edit`,
+                          },
+                          {
+                            label: 'Duplicate',
+                            icon: <Copy className="w-3.5 h-3.5" />,
+                            onClick: () => handleDuplicate(discount.id),
+                          },
+                          { label: '', divider: true },
+                          {
+                            label: 'Delete',
+                            icon: <Trash2 className="w-3.5 h-3.5 text-red-500" />,
+                            destructive: true,
+                            onClick: () => setDeleteTarget(discount),
+                          },
+                        ]}
+                      />
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
           </div>
         )}
       </div>
+
+      {/* Single Delete Dialog */}
+      <AdminConfirmDialog
+        isOpen={!!deleteTarget}
+        title="Delete Discount"
+        message={`Are you sure you want to delete "${deleteTarget?.title}"? This action cannot be undone.`}
+        confirmText="Delete"
+        loading={deleting}
+        onConfirm={handleConfirmDelete}
+        onClose={() => setDeleteTarget(null)}
+      />
+
+      {/* Bulk Delete Dialog */}
+      <AdminConfirmDialog
+        isOpen={bulkDeleteOpen}
+        title="Delete Selected Discounts"
+        message={`Are you sure you want to delete ${selectedIds.length} ${
+          selectedIds.length === 1 ? 'discount' : 'discounts'
+        }? This action cannot be undone.`}
+        confirmText={`Delete ${selectedIds.length}`}
+        loading={deleting}
+        onConfirm={handleConfirmBulkDelete}
+        onClose={() => setBulkDeleteOpen(false)}
+      />
     </div>
   );
 }

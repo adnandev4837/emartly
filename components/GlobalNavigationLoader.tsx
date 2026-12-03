@@ -153,8 +153,8 @@ function NavigationLoaderInner() {
           className="h-full transition-all duration-200 ease-out"
           style={{
             width: `${progress}%`,
-            backgroundColor: 'var(--brand-secondary, #0284c7)',
-            boxShadow: '0 0 8px var(--brand-secondary, #0284c7)',
+            backgroundColor: '#ffffff',
+            boxShadow: '0 0 8px rgba(255, 255, 255, 0.7)',
           }}
         />
       </div>

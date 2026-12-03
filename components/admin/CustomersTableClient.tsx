@@ -1,58 +1,41 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import {
-  AdminButton,
-  AdminBadge,
-  AdminCard,
-  AdminEmptyState,
-  AdminModal,
-  AdminInput,
-  AdminSelect,
-} from '@/components/admin/ui';
-import { formatPrice, formatDate } from '@/lib/utilities';
-import {
   Users,
   Search,
-  Filter,
+  SlidersHorizontal,
   Download,
   Upload,
   Plus,
   Trash2,
   Tag,
-  Mail,
-  Shield,
   ChevronLeft,
   ChevronRight,
-  RotateCcw,
   Check,
   X,
-  Layers,
-  ShoppingBag,
-  TrendingUp,
-  MapPin,
-  ExternalLink,
+  MoreHorizontal,
+  Pencil,
+  User,
+  Loader2,
 } from 'lucide-react';
+import {
+  AdminEmptyState,
+  AdminModal,
+  AdminConfirmDialog,
+  AdminDropdown,
+  AdminPortal,
+  useAdminToast,
+} from '@/components/admin/ui';
 
 interface CustomersTableClientProps {
   initialCustomers: any[];
   total: number;
   page: number;
   limit: number;
-  analytics: {
-    totalCustomers: number;
-    newCustomers30Days: number;
-    returningCustomers: number;
-    customersWithOrders: number;
-    customersWithNoOrders: number;
-    totalRevenue: number;
-    averageCustomerLifetimeValue: number;
-    averageOrderValue: number;
-    repeatPurchaseRate: number;
-    emailSubscriberRate: number;
-  };
+  analytics: any;
   availableTags: string[];
   availableCountries: string[];
 }
@@ -62,16 +45,70 @@ export default function CustomersTableClient({
   total,
   page,
   limit,
-  analytics,
-  availableTags,
-  availableCountries,
 }: CustomersTableClientProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
 
-  // Selection state
+  const [customers, setCustomers] = useState<any[]>(initialCustomers);
+  const [togglingId, setTogglingId] = useState<string | null>(null);
+
+  useEffect(() => {
+    setCustomers(initialCustomers);
+  }, [initialCustomers]);
+
+  const handleToggleStatus = async (customer: any) => {
+    if (togglingId === customer.id) return;
+    setTogglingId(customer.id);
+    const isActive = customer.state !== 'DISABLED';
+    const nextState = isActive ? 'DISABLED' : 'ENABLED';
+    try {
+      const res = await fetch(`/api/admin/customers/${customer.id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ state: nextState }),
+      });
+      if (!res.ok) throw new Error('Failed to update status');
+      setCustomers((prev) =>
+        prev.map((c) => (c.id === customer.id ? { ...c, state: nextState } : c))
+      );
+      router.refresh();
+    } catch {
+      // keep existing state on error
+    } finally {
+      setTogglingId(null);
+    }
+  };
+
+  // Selection & Bulk Actions
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [isPerformingBulkAction, setIsPerformingBulkAction] = useState(false);
+  const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<any | null>(null);
+  const [navigatingId, setNavigatingId] = useState<string | null>(null);
+
+  // Filter Popover
+  const [filterOpen, setFilterOpen] = useState(false);
+  const filterRef = useRef<HTMLDivElement>(null);
+
+  // Search Input
+  const currentSearch = searchParams.get('search') || '';
+  const [searchValue, setSearchValue] = useState(currentSearch);
+
+  useEffect(() => {
+    setSearchValue(currentSearch);
+  }, [currentSearch]);
+
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (filterRef.current && !filterRef.current.contains(e.target as Node)) {
+        setFilterOpen(false);
+      }
+    };
+    if (filterOpen) {
+      document.addEventListener('mousedown', handleClickOutside);
+    }
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, [filterOpen]);
 
   // Modals state
   const [showExportModal, setShowExportModal] = useState(false);
@@ -79,7 +116,7 @@ export default function CustomersTableClient({
   const [showTagModal, setShowTagModal] = useState(false);
   const [tagAction, setTagAction] = useState<'add' | 'remove'>('add');
   const [tagsInput, setTagsInput] = useState('');
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const { showToast } = useAdminToast();
 
   // Import state
   const [importFile, setImportFile] = useState<File | null>(null);
@@ -92,19 +129,13 @@ export default function CustomersTableClient({
     errors: string[];
   } | null>(null);
 
-  // URL query params
-  const currentSearch = searchParams.get('search') || '';
   const currentStatus = searchParams.get('status') || '';
   const currentOrdersCategory = searchParams.get('ordersCountCategory') || '';
   const currentEmailConsent = searchParams.get('emailConsent') || '';
-  const currentTag = searchParams.get('tag') || '';
-  const currentCountry = searchParams.get('country') || '';
   const currentTaxExempt = searchParams.get('taxExempt') || '';
-  const currentSort = searchParams.get('sortBy') || 'created_desc';
 
   const totalPages = Math.ceil(total / limit) || 1;
 
-  // Filter updates
   const updateQuery = (key: string, value: string | undefined) => {
     const params = new URLSearchParams(searchParams.toString());
     if (value && value !== 'ALL') {
@@ -117,29 +148,54 @@ export default function CustomersTableClient({
   };
 
   const clearAllFilters = () => {
+    setSearchValue('');
     router.push('/admin/customers');
   };
 
-  // Selection handlers
-  const handleSelectAll = () => {
-    if (selectedIds.length === initialCustomers.length) {
-      setSelectedIds([]);
+  const handleSearchSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    updateQuery('search', searchValue.trim() || undefined);
+  };
+
+  const hasActiveFilters = Boolean(
+    currentSearch ||
+      currentStatus ||
+      currentOrdersCategory ||
+      currentEmailConsent ||
+      currentTaxExempt
+  );
+
+  const activeFilterCount = [
+    currentStatus,
+    currentOrdersCategory,
+    currentEmailConsent,
+    currentTaxExempt,
+  ].filter(Boolean).length;
+
+  const visibleIds = customers.map((c) => c.id);
+  const allSelected =
+    visibleIds.length > 0 && visibleIds.every((id) => selectedIds.includes(id));
+
+  const toggleSelect = (id: string) => {
+    setSelectedIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
+  };
+
+  const toggleSelectAll = () => {
+    if (allSelected) {
+      setSelectedIds((prev) => prev.filter((id) => !visibleIds.includes(id)));
     } else {
-      setSelectedIds(initialCustomers.map((c) => c.id));
+      setSelectedIds((prev) => Array.from(new Set([...prev, ...visibleIds])));
     }
   };
 
-  const handleToggleSelect = (id: string) => {
-    if (selectedIds.includes(id)) {
-      setSelectedIds(selectedIds.filter((item) => item !== id));
-    } else {
-      setSelectedIds([...selectedIds, id]);
-    }
-  };
-
-  // Bulk actions executor
-  const handleBulkAction = async (action: string, payload?: any) => {
-    if (selectedIds.length === 0) return;
+  const handleBulkAction = async (
+    action: string,
+    payload?: any,
+    targetIds: string[] = selectedIds
+  ) => {
+    if (targetIds.length === 0) return;
     setIsPerformingBulkAction(true);
 
     try {
@@ -148,7 +204,7 @@ export default function CustomersTableClient({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           action,
-          customerIds: selectedIds,
+          customerIds: targetIds,
           payload,
         }),
       });
@@ -156,32 +212,29 @@ export default function CustomersTableClient({
       if (!res.ok) throw new Error('Bulk action failed');
       const data = await res.json();
 
-      setToastMessage(data.message || 'Bulk action completed');
+      showToast(data.message || 'Action completed', action === 'delete' ? 'delete' : 'success');
       setSelectedIds([]);
       setShowTagModal(false);
+      setBulkDeleteOpen(false);
+      setDeleteTarget(null);
       router.refresh();
     } catch (err: any) {
-      alert(err.message || 'Error executing action');
+      showToast(err.message || 'Error executing action', 'error');
     } finally {
       setIsPerformingBulkAction(false);
     }
   };
 
-  // CSV Export
   const handleExport = (exportType: 'all' | 'selected') => {
     let url = '/api/admin/customers/export';
     if (exportType === 'selected') {
-      if (selectedIds.length === 0) {
-        alert('No customers selected');
-        return;
-      }
+      if (selectedIds.length === 0) return;
       url += `?ids=${selectedIds.join(',')}`;
     }
     window.location.href = url;
     setShowExportModal(false);
   };
 
-  // CSV Import
   const handleImportSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!importFile) return;
@@ -216,502 +269,523 @@ export default function CustomersTableClient({
     }
   };
 
-  const hasActiveFilters = Boolean(
-    currentSearch ||
-      currentStatus ||
-      currentOrdersCategory ||
-      currentEmailConsent ||
-      currentTag ||
-      currentCountry ||
-      currentTaxExempt
-  );
-
   return (
-    <div className="space-y-5">
-      {/* Toast Alert */}
-      {toastMessage && (
-        <div className="fixed top-4 right-4 z-50 bg-neutral-900 text-white text-xs px-4 py-2.5 rounded-lg shadow-lg flex items-center gap-2">
-          <Check className="w-4 h-4 text-emerald-400" />
-          <span>{toastMessage}</span>
-          <button
-            type="button"
-            onClick={() => setToastMessage(null)}
-            className="ml-2 text-neutral-400 hover:text-white"
-          >
-            ×
-          </button>
-        </div>
-      )}
+    <div className="space-y-4">
+      {/* Customers Card */}
+      <div className="bg-white rounded-2xl border border-[#e1e3e5] shadow-2xs">
+        {/* Card Header: Bulk Actions OR Search + Filter + Import/Export */}
+        <div className="px-5 py-3.5 border-b border-[#f1f2f4] rounded-t-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          {selectedIds.length > 0 ? (
+            <div className="flex items-center justify-between gap-3 w-full">
+              <div className="flex items-center gap-3">
+                <input
+                  type="checkbox"
+                  checked={allSelected}
+                  onChange={toggleSelectAll}
+                  aria-label="Select all customers"
+                  className="w-4 h-4 rounded border-[#c9cccf] accent-[var(--brand-primary,#1a1a1a)] cursor-pointer"
+                />
+                <span className="text-xs font-semibold text-[#202223]">
+                  {selectedIds.length}{' '}
+                  {selectedIds.length === 1 ? 'customer' : 'customers'} selected
+                </span>
+              </div>
 
-      {/* Top Analytics Summary Metrics Bar */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-        <div className="p-4 bg-white border border-[#e1e3e5] rounded-xl shadow-xs">
-          <p className="text-[11px] font-semibold uppercase tracking-wider text-[#6d7175]">
-            Total Customers
-          </p>
-          <div className="flex items-baseline justify-between mt-1">
-            <span className="text-xl sm:text-2xl font-bold text-[#202223]">
-              {analytics.totalCustomers.toLocaleString()}
-            </span>
-            <span className="text-xs text-emerald-700 font-semibold bg-emerald-50 px-2 py-0.5 rounded">
-              +{analytics.newCustomers30Days} (30d)
-            </span>
-          </div>
-        </div>
-
-        <div className="p-4 bg-white border border-[#e1e3e5] rounded-xl shadow-xs">
-          <p className="text-[11px] font-semibold uppercase tracking-wider text-[#6d7175]">
-            Repeat Purchase Rate
-          </p>
-          <div className="flex items-baseline justify-between mt-1">
-            <span className="text-xl sm:text-2xl font-bold text-[#202223]">
-              {analytics.repeatPurchaseRate}%
-            </span>
-            <span className="text-xs text-[#6d7175]">
-              {analytics.returningCustomers} returning
-            </span>
-          </div>
-        </div>
-
-        <div className="p-4 bg-white border border-[#e1e3e5] rounded-xl shadow-xs">
-          <p className="text-[11px] font-semibold uppercase tracking-wider text-[#6d7175]">
-            Average Lifetime Value
-          </p>
-          <div className="flex items-baseline justify-between mt-1">
-            <span className="text-xl sm:text-2xl font-bold text-[#202223]">
-              {formatPrice(analytics.averageCustomerLifetimeValue)}
-            </span>
-            <span className="text-xs text-[#6d7175]">
-              AOV: {formatPrice(analytics.averageOrderValue)}
-            </span>
-          </div>
-        </div>
-
-        <div className="p-4 bg-white border border-[#e1e3e5] rounded-xl shadow-xs">
-          <p className="text-[11px] font-semibold uppercase tracking-wider text-[#6d7175]">
-            Email Marketing
-          </p>
-          <div className="flex items-baseline justify-between mt-1">
-            <span className="text-xl sm:text-2xl font-bold text-[#202223]">
-              {analytics.emailSubscriberRate}%
-            </span>
-            <span className="text-xs text-emerald-700 font-medium">Subscribed</span>
-          </div>
-        </div>
-      </div>
-
-      {/* Top Action Bar */}
-      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
-        <div className="flex items-center gap-2">
-          <AdminButton
-            size="sm"
-            variant="secondary"
-            icon={<Upload className="w-3.5 h-3.5" />}
-            onClick={() => setShowImportModal(true)}
-          >
-            Import
-          </AdminButton>
-          <AdminButton
-            size="sm"
-            variant="secondary"
-            icon={<Download className="w-3.5 h-3.5" />}
-            onClick={() => setShowExportModal(true)}
-          >
-            Export
-          </AdminButton>
-          <AdminButton
-            size="sm"
-            variant="secondary"
-            icon={<Layers className="w-3.5 h-3.5" />}
-            href="/admin/customers/segments"
-          >
-            Segments
-          </AdminButton>
-        </div>
-
-        <AdminButton
-          variant="primary"
-          icon={<Plus className="w-4 h-4" />}
-          href="/admin/customers/new"
-        >
-          Add customer
-        </AdminButton>
-      </div>
-
-      {/* Main Customers Table Card */}
-      <AdminCard padding="none">
-        {/* Quick Filter Tabs */}
-        <div className="border-b border-[#e1e3e5] px-4 pt-1 flex items-center gap-1 overflow-x-auto scrollbar-none">
-          {[
-            { label: 'All', key: '', val: '' },
-            { label: 'Subscribed', key: 'emailConsent', val: 'SUBSCRIBED' },
-            { label: 'Returning', key: 'ordersCountCategory', val: 'atLeastOne' },
-            { label: 'No Orders', key: 'ordersCountCategory', val: 'none' },
-            { label: 'Tax Exempt', key: 'taxExempt', val: 'true' },
-          ].map((tab) => {
-            const isActive =
-              (!tab.key && !hasActiveFilters) ||
-              (tab.key === 'emailConsent' && currentEmailConsent === 'SUBSCRIBED') ||
-              (tab.key === 'ordersCountCategory' && currentOrdersCategory === tab.val) ||
-              (tab.key === 'taxExempt' && currentTaxExempt === 'true');
-
-            return (
-              <button
-                key={tab.label}
-                type="button"
-                onClick={() => {
-                  if (!tab.key) {
-                    clearAllFilters();
-                  } else {
-                    updateQuery(tab.key, tab.val);
-                  }
-                }}
-                className={`py-2.5 px-3 text-xs font-semibold border-b-2 transition-all whitespace-nowrap ${
-                  isActive
-                    ? 'border-neutral-900 text-[#202223]'
-                    : 'border-transparent text-[#6d7175] hover:text-[#202223] hover:border-neutral-300'
-                }`}
-              >
-                {tab.label}
-              </button>
-            );
-          })}
-        </div>
-
-        {/* Search & Filter Controls */}
-        <div className="p-3 sm:p-4 border-b border-[#e1e3e5] space-y-3">
-          <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3">
-            {/* Search Input */}
-            <div className="relative flex-1 max-w-md">
-              <Search className="w-4 h-4 text-neutral-400 absolute left-3 top-1/2 -translate-y-1/2" />
-              <input
-                type="text"
-                defaultValue={currentSearch}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    updateQuery('search', (e.target as HTMLInputElement).value || undefined);
-                  }
-                }}
-                placeholder="Search customers by name, email, phone, or tags..."
-                className="w-full pl-9 pr-4 py-1.5 bg-[#f6f6f7] hover:bg-[#edeef0] focus:bg-white border border-transparent focus:border-neutral-300 rounded-lg text-xs text-[#202223] focus:outline-none transition-colors"
-              />
-            </div>
-
-            {/* Filter Dropdowns */}
-            <div className="flex flex-wrap items-center gap-2">
-              {/* Account Status */}
-              <select
-                value={currentStatus}
-                onChange={(e) => updateQuery('status', e.target.value)}
-                className="text-xs bg-white border border-[#c9cccf] rounded-lg py-1.5 px-2.5 text-[#202223] focus:outline-none"
-              >
-                <option value="">All Statuses</option>
-                <option value="ENABLED">Active</option>
-                <option value="DISABLED">Disabled</option>
-                <option value="INVITED">Invited</option>
-              </select>
-
-              {/* Tag Filter */}
-              <select
-                value={currentTag}
-                onChange={(e) => updateQuery('tag', e.target.value)}
-                className="text-xs bg-white border border-[#c9cccf] rounded-lg py-1.5 px-2.5 text-[#202223] focus:outline-none"
-              >
-                <option value="">All Tags</option>
-                {availableTags.map((t) => (
-                  <option key={t} value={t}>
-                    {t}
-                  </option>
-                ))}
-              </select>
-
-              {/* Country Filter */}
-              <select
-                value={currentCountry}
-                onChange={(e) => updateQuery('country', e.target.value)}
-                className="text-xs bg-white border border-[#c9cccf] rounded-lg py-1.5 px-2.5 text-[#202223] focus:outline-none"
-              >
-                <option value="">All Countries</option>
-                {availableCountries.map((c) => (
-                  <option key={c} value={c}>
-                    {c}
-                  </option>
-                ))}
-              </select>
-
-              {/* Sort By */}
-              <select
-                value={currentSort}
-                onChange={(e) => updateQuery('sortBy', e.target.value)}
-                className="text-xs bg-white border border-[#c9cccf] rounded-lg py-1.5 px-2.5 text-[#202223] focus:outline-none"
-              >
-                <option value="created_desc">Newest customers</option>
-                <option value="created_asc">Oldest customers</option>
-                <option value="spent_desc">Highest spending</option>
-                <option value="spent_asc">Lowest spending</option>
-                <option value="orders_desc">Most orders</option>
-                <option value="name_asc">Name A–Z</option>
-              </select>
-
-              {hasActiveFilters && (
-                <button
-                  type="button"
-                  onClick={clearAllFilters}
-                  className="inline-flex items-center gap-1 text-xs text-[#6d7175] hover:text-[#202223] px-2 py-1"
-                  title="Clear filters"
-                >
-                  <RotateCcw className="w-3 h-3" />
-                  <span>Reset</span>
-                </button>
-              )}
-            </div>
-          </div>
-
-          {/* Floating Bulk Action Bar */}
-          {selectedIds.length > 0 && (
-            <div className="flex flex-wrap items-center justify-between gap-3 p-2.5 bg-neutral-900 text-white rounded-lg text-xs animate-in fade-in duration-150">
               <div className="flex items-center gap-2">
-                <span className="font-semibold">{selectedIds.length} customer(s) selected</span>
                 <button
                   type="button"
                   onClick={() => setSelectedIds([])}
-                  className="text-neutral-400 hover:text-white underline text-[11px]"
+                  className="px-3.5 h-8 text-xs font-semibold text-[#202223] bg-white border border-[#c9cccf] rounded-lg hover:bg-[#f6f6f7] transition-colors shadow-2xs cursor-pointer"
                 >
-                  Deselect all
-                </button>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setTagAction('add');
-                    setShowTagModal(true);
-                  }}
-                  disabled={isPerformingBulkAction}
-                  className="px-2.5 py-1 rounded bg-white/20 hover:bg-white/30 font-medium flex items-center gap-1"
-                >
-                  <Tag className="w-3 h-3" /> Add tags
+                  Clear
                 </button>
 
-                <button
-                  type="button"
-                  onClick={() => {
-                    setTagAction('remove');
-                    setShowTagModal(true);
-                  }}
-                  disabled={isPerformingBulkAction}
-                  className="px-2.5 py-1 rounded bg-white/20 hover:bg-white/30 font-medium"
-                >
-                  Remove tags
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => handleBulkAction('SUBSCRIBE_EMAIL')}
-                  disabled={isPerformingBulkAction}
-                  className="px-2.5 py-1 rounded bg-white/20 hover:bg-white/30 font-medium flex items-center gap-1"
-                >
-                  <Mail className="w-3 h-3" /> Subscribe email
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => handleBulkAction('UNSUBSCRIBE_EMAIL')}
-                  disabled={isPerformingBulkAction}
-                  className="px-2.5 py-1 rounded bg-white/20 hover:bg-white/30 font-medium"
-                >
-                  Unsubscribe email
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => handleBulkAction('SET_TAX_EXEMPT')}
-                  disabled={isPerformingBulkAction}
-                  className="px-2.5 py-1 rounded bg-white/20 hover:bg-white/30 font-medium"
-                >
-                  Tax exempt
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (
-                      confirm(
-                        `Delete ${selectedIds.length} customer(s)? Customers with orders will have personal data anonymized to preserve accounting records.`
-                      )
-                    ) {
-                      handleBulkAction('DELETE');
-                    }
-                  }}
-                  disabled={isPerformingBulkAction}
-                  className="px-2.5 py-1 rounded bg-red-600 hover:bg-red-700 font-medium flex items-center gap-1"
-                >
-                  <Trash2 className="w-3 h-3" /> Delete
-                </button>
+                <AdminDropdown
+                  align="right"
+                  width="w-52"
+                  trigger={
+                    <button
+                      type="button"
+                      disabled={isPerformingBulkAction}
+                      className="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-white border border-[#c9cccf] hover:bg-[#f6f6f7] text-[#202223] shadow-2xs transition-colors cursor-pointer disabled:opacity-50"
+                      aria-label="Bulk actions"
+                    >
+                      <MoreHorizontal className="w-4 h-4" />
+                    </button>
+                  }
+                  items={[
+                    {
+                      label: 'Add tags',
+                      icon: <Tag className="w-3.5 h-3.5" />,
+                      onClick: () => {
+                        setTagAction('add');
+                        setTagsInput('');
+                        setShowTagModal(true);
+                      },
+                    },
+                    {
+                      label: 'Remove tags',
+                      icon: <Tag className="w-3.5 h-3.5" />,
+                      onClick: () => {
+                        setTagAction('remove');
+                        setTagsInput('');
+                        setShowTagModal(true);
+                      },
+                    },
+                    {
+                      label: 'Export selected',
+                      icon: <Download className="w-3.5 h-3.5" />,
+                      onClick: () => handleExport('selected'),
+                    },
+                    { label: '', divider: true },
+                    {
+                      label: `Delete selected (${selectedIds.length})`,
+                      icon: <Trash2 className="w-3.5 h-3.5 text-red-500" />,
+                      destructive: true,
+                      onClick: () => setBulkDeleteOpen(true),
+                    },
+                  ]}
+                />
               </div>
             </div>
+          ) : (
+            <>
+              <form
+                onSubmit={handleSearchSubmit}
+                className="flex items-center gap-3 flex-1 sm:max-w-md"
+              >
+                {customers.length > 0 && (
+                  <input
+                    type="checkbox"
+                    checked={allSelected}
+                    onChange={toggleSelectAll}
+                    aria-label="Select all customers"
+                    className="w-4 h-4 rounded border-[#c9cccf] accent-[var(--brand-primary,#1a1a1a)] cursor-pointer shrink-0"
+                  />
+                )}
+                <div className="relative flex-1">
+                  <Search className="w-4 h-4 text-[#8c9196] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="text"
+                    value={searchValue}
+                    onChange={(e) => setSearchValue(e.target.value)}
+                    placeholder="Search customers by name, email, or phone..."
+                    className="w-full pl-10 pr-9 py-2 bg-[#f6f6f7] focus:bg-white border border-transparent focus:border-[#c9cccf] rounded-xl text-xs text-[#202223] placeholder:text-[#8c9196] focus:outline-none transition-all"
+                  />
+                  {searchValue && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSearchValue('');
+                        if (currentSearch) updateQuery('search', undefined);
+                      }}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-[#8c9196] hover:text-[#202223] cursor-pointer"
+                      aria-label="Clear search"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
+              </form>
+
+              <div className="flex items-center gap-1.5 shrink-0">
+                {/* Borderless Filter Popover */}
+                <div className="relative" ref={filterRef}>
+                  <button
+                    type="button"
+                    onClick={() => setFilterOpen((prev) => !prev)}
+                    aria-label="Filter customers"
+                    title="Filter customers"
+                    className={`relative inline-flex items-center justify-center w-9 h-9 rounded-lg transition-colors cursor-pointer ${
+                      filterOpen || activeFilterCount > 0
+                        ? 'bg-[#f1f2f4] text-[#202223]'
+                        : 'text-[#6d7175] hover:text-[#202223] hover:bg-[#f1f2f4]'
+                    }`}
+                  >
+                    <SlidersHorizontal className="w-4 h-4" />
+                    {activeFilterCount > 0 && (
+                      <span className="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-[var(--brand-primary,#1a1a1a)]" />
+                    )}
+                  </button>
+
+                  {filterOpen && (
+                    <div className="absolute right-0 mt-1.5 w-60 rounded-xl bg-white shadow-xl border border-neutral-200 py-2.5 z-40 animate-in fade-in zoom-in-95 duration-100 space-y-2.5">
+                      <div className="px-3.5 flex items-center justify-between">
+                        <span className="text-[11px] font-semibold text-[#6d7175] uppercase tracking-wider">
+                          Filters
+                        </span>
+                        {hasActiveFilters && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              clearAllFilters();
+                              setFilterOpen(false);
+                            }}
+                            className="text-[11px] font-medium text-[var(--brand-primary,#1a1a1a)] hover:underline cursor-pointer"
+                          >
+                            Reset
+                          </button>
+                        )}
+                      </div>
+
+                      <div className="px-3.5 space-y-1">
+                        <span className="text-[11px] font-medium text-[#6d7175]">Status</span>
+                        <div className="space-y-0.5">
+                          {[
+                            { id: '', label: 'All' },
+                            { id: 'ENABLED', label: 'Active' },
+                            { id: 'DISABLED', label: 'Blocked' },
+                          ].map((opt) => (
+                            <label
+                              key={opt.id || 'ALL'}
+                              className="flex items-center gap-2 py-1 text-xs text-[#202223] cursor-pointer"
+                            >
+                              <input
+                                type="radio"
+                                name="custStatusFilter"
+                                checked={currentStatus === opt.id}
+                                onChange={() => updateQuery('status', opt.id || undefined)}
+                                className="w-3.5 h-3.5 accent-[var(--brand-primary,#1a1a1a)]"
+                              />
+                              <span>{opt.label}</span>
+                            </label>
+                          ))}
+                        </div>
+                      </div>
+
+                      <div className="px-3.5 pt-2 border-t border-[#f1f2f4] space-y-1">
+                        <span className="text-[11px] font-medium text-[#6d7175]">
+                          Email marketing
+                        </span>
+                        <div className="space-y-0.5">
+                          {[
+                            { id: '', label: 'Any' },
+                            { id: 'SUBSCRIBED', label: 'Subscribed' },
+                            { id: 'NOT_SUBSCRIBED', label: 'Not subscribed' },
+                          ].map((opt) => (
+                            <label
+                              key={opt.id || 'ANY'}
+                              className="flex items-center gap-2 py-1 text-xs text-[#202223] cursor-pointer"
+                            >
+                              <input
+                                type="radio"
+                                name="custEmailFilter"
+                                checked={currentEmailConsent === opt.id}
+                                onChange={() => updateQuery('emailConsent', opt.id || undefined)}
+                                className="w-3.5 h-3.5 accent-[var(--brand-primary,#1a1a1a)]"
+                              />
+                              <span>{opt.label}</span>
+                            </label>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {/* Import / Export Menu */}
+                <AdminDropdown
+                  align="right"
+                  width="w-44"
+                  trigger={
+                    <button
+                      type="button"
+                      className="inline-flex items-center justify-center w-9 h-9 rounded-lg text-[#6d7175] hover:text-[#202223] hover:bg-[#f1f2f4] transition-colors cursor-pointer"
+                      aria-label="More options"
+                      title="Import / Export"
+                    >
+                      <MoreHorizontal className="w-4 h-4" />
+                    </button>
+                  }
+                  items={[
+                    {
+                      label: 'Import CSV',
+                      icon: <Upload className="w-3.5 h-3.5" />,
+                      onClick: () => setShowImportModal(true),
+                    },
+                    {
+                      label: 'Export CSV',
+                      icon: <Download className="w-3.5 h-3.5" />,
+                      onClick: () => setShowExportModal(true),
+                    },
+                  ]}
+                />
+              </div>
+            </>
           )}
         </div>
 
-        {/* Customer Table Body */}
-        {initialCustomers.length === 0 ? (
-          <AdminEmptyState
-            title="No customers found"
-            description="There are no customers matching your search or active filters. Try clearing filters or create a customer."
-            icon={<Users className="w-8 h-8 text-[#8c9196]" />}
-            primaryAction={
-              <AdminButton href="/admin/customers/new" variant="primary" size="sm">
-                Add customer
-              </AdminButton>
-            }
-          />
+        {/* Customers List */}
+        {customers.length === 0 ? (
+          hasActiveFilters ? (
+            <AdminEmptyState
+              title="No customers found"
+              description="Try adjusting your search or filters."
+              icon={<Search className="w-6 h-6 text-[#8c9196]" />}
+              primaryAction={
+                <button
+                  type="button"
+                  onClick={clearAllFilters}
+                  className="px-4 py-2 text-xs font-semibold text-[#202223] bg-white border border-[#c9cccf] rounded-xl hover:bg-[#f6f6f7] transition-colors shadow-2xs cursor-pointer"
+                >
+                  Clear filters
+                </button>
+              }
+            />
+          ) : (
+            <AdminEmptyState
+              title="No customers yet"
+              description="Add customers manually or import a CSV to build your directory."
+              icon={<Users className="w-6 h-6 text-[#8c9196]" />}
+              primaryAction={
+                <Link
+                  href="/admin/customers/new"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 bg-[var(--brand-primary,#1a1a1a)] hover:opacity-90 text-white rounded-xl text-xs font-semibold shadow-xs transition-all"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Add customer</span>
+                </Link>
+              }
+            />
+          )
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs border-collapse">
-              <thead className="bg-[#fcfcfc] text-[#6d7175] font-semibold border-b border-[#e1e3e5]">
-                <tr>
-                  <th className="py-3 px-4 w-10">
-                    <input
-                      type="checkbox"
-                      checked={
-                        selectedIds.length === initialCustomers.length && initialCustomers.length > 0
-                      }
-                      onChange={handleSelectAll}
-                      className="w-4 h-4 rounded text-neutral-900 focus:ring-neutral-900"
-                    />
-                  </th>
-                  <th className="py-3 px-4 uppercase tracking-wider text-[11px]">Customer</th>
-                  <th className="py-3 px-4 uppercase tracking-wider text-[11px]">Status</th>
-                  <th className="py-3 px-4 uppercase tracking-wider text-[11px]">Location</th>
-                  <th className="py-3 px-4 uppercase tracking-wider text-[11px]">Orders</th>
-                  <th className="py-3 px-4 uppercase tracking-wider text-[11px]">Marketing</th>
-                  <th className="py-3 px-4 text-right uppercase tracking-wider text-[11px]">
-                    Total Spent
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#e1e3e5]">
-                {initialCustomers.map((customer) => {
-                  const isChecked = selectedIds.includes(customer.id);
-                  const fullName = `${customer.firstName} ${customer.lastName}`.trim() || 'Customer';
-                  const initials = `${customer.firstName?.[0] || ''}${customer.lastName?.[0] || ''}`.toUpperCase() || 'C';
-                  const isSubscribed = customer.emailMarketingConsent === 'SUBSCRIBED';
+          <div className="divide-y divide-[#f1f2f4]">
+            {customers.map((c) => {
+              const isSelected = selectedIds.includes(c.id);
+              const fullName = `${c.firstName || ''} ${c.lastName || ''}`.trim() || c.email;
+              const isCustomerActive = c.state !== 'DISABLED';
 
-                  return (
-                    <tr
-                      key={customer.id}
-                      className={`hover:bg-[#f6f6f7]/80 transition-colors ${
-                        isChecked ? 'bg-neutral-50/80' : ''
-                      }`}
+              return (
+                <div
+                  key={c.id}
+                  onClick={() => {
+                    setNavigatingId(c.id);
+                    router.push(`/admin/customers/${c.id}`);
+                  }}
+                  className={`group px-5 py-1.5 flex items-center justify-between gap-4 transition-all cursor-pointer ${totalPages <= 1 ? 'last:rounded-b-2xl ' : ''}${
+                    isSelected ? 'bg-[#f4f6f8]' : 'hover:bg-[#fafafa]'
+                  }`}
+                >
+                  {/* Left: Checkbox + Name, Badges & Meta */}
+                  <div className="flex items-center gap-4 min-w-0 flex-1">
+                    <div
+                      className="flex items-center shrink-0"
+                      onClick={(e) => e.stopPropagation()}
                     >
-                      <td className="py-3.5 px-4">
-                        <input
-                          type="checkbox"
-                          checked={isChecked}
-                          onChange={() => handleToggleSelect(customer.id)}
-                          className="w-4 h-4 rounded text-neutral-900 focus:ring-neutral-900"
+                      <input
+                        type="checkbox"
+                        checked={isSelected}
+                        onChange={() => toggleSelect(c.id)}
+                        aria-label={`Select ${fullName}`}
+                        className="w-4 h-4 rounded border-[#c9cccf] accent-[var(--brand-primary,#1a1a1a)] cursor-pointer"
+                      />
+                    </div>
+
+                    <div className="min-w-0 flex-1">
+                      <p className="text-[14px] font-semibold text-[#202223] group-hover:text-[var(--brand-primary,#1a1a1a)] transition-colors truncate">
+                        {fullName}
+                      </p>
+                      <p className="text-[11.5px] text-[#6d7175] truncate mt-0.5">
+                        {c.email}
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Right: Status Toggle & Actions */}
+                  <div
+                    className="flex items-center gap-3 shrink-0"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    {navigatingId === c.id && (
+                      <Loader2
+                        className="w-4 h-4 animate-spin"
+                        style={{ color: 'var(--brand-primary, #1a1a1a)' }}
+                      />
+                    )}
+
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={isCustomerActive}
+                      disabled={togglingId === c.id}
+                      onClick={() => handleToggleStatus(c)}
+                      title={
+                        isCustomerActive
+                          ? 'Active — click to block'
+                          : 'Blocked — click to activate'
+                      }
+                      className="inline-flex items-center gap-2 cursor-pointer disabled:opacity-50"
+                    >
+                      <span
+                        className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors duration-200 ${
+                          isCustomerActive
+                            ? 'bg-[var(--brand-primary,#1a1a1a)]'
+                            : 'bg-[#d2d5d8]'
+                        }`}
+                      >
+                        <span
+                          className={`inline-block h-3.5 w-3.5 rounded-full bg-white shadow-xs transition-transform duration-200 ${
+                            isCustomerActive ? 'translate-x-[18px]' : 'translate-x-[3px]'
+                          }`}
                         />
-                      </td>
+                      </span>
+                      <span
+                        className={`hidden sm:inline text-xs font-medium w-[52px] text-left ${
+                          isCustomerActive ? 'text-[#202223]' : 'text-[#8c9196]'
+                        }`}
+                      >
+                        {isCustomerActive ? 'Active' : 'Blocked'}
+                      </span>
+                    </button>
 
-                      <td className="py-3.5 px-4">
-                        <div className="flex items-center gap-3">
-                          <div className="w-8 h-8 rounded-full bg-[#f1f2f4] text-neutral-700 border border-[#e1e3e5] flex items-center justify-center font-bold text-[10px] shrink-0">
-                            {initials}
-                          </div>
-                          <div className="min-w-0">
-                            <Link
-                              href={`/admin/customers/${customer.id}`}
-                              className="font-semibold text-[#202223] hover:text-emerald-700 hover:underline block truncate"
-                            >
-                              {fullName}
-                            </Link>
-                            <span className="text-[11px] text-[#6d7175] block truncate">
-                              {customer.email}
-                            </span>
-                          </div>
-                        </div>
-                      </td>
-
-                      <td className="py-3.5 px-4">
-                        <span
-                          className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold ${
-                            customer.state === 'ENABLED'
-                              ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
-                              : customer.state === 'DISABLED'
-                              ? 'bg-neutral-100 text-neutral-700 border border-neutral-300'
-                              : 'bg-amber-50 text-amber-800 border border-amber-200'
-                          }`}
-                        >
-                          {customer.state || 'ENABLED'}
-                        </span>
-                      </td>
-
-                      <td className="py-3.5 px-4 text-[#6d7175] truncate max-w-[160px]">
-                        {customer.location || '—'}
-                      </td>
-
-                      <td className="py-3.5 px-4 font-semibold text-[#202223]">
-                        {customer.ordersCount} {customer.ordersCount === 1 ? 'order' : 'orders'}
-                      </td>
-
-                      <td className="py-3.5 px-4">
-                        <span
-                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold ${
-                            isSubscribed
-                              ? 'bg-[#cbf4c9] text-[#0e6245]'
-                              : 'bg-[#f1f2f4] text-[#6d7175]'
-                          }`}
-                        >
-                          <Mail className="w-2.5 h-2.5" />
-                          {isSubscribed ? 'Subscribed' : 'Not subscribed'}
-                        </span>
-                      </td>
-
-                      <td className="py-3.5 px-4 text-right font-bold text-[#202223]">
-                        {formatPrice(customer.totalSpent)}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+                    <div className="flex items-center pl-1 border-l border-[#eceef0]">
+                      <AdminDropdown
+                        align="right"
+                        width="w-44"
+                        trigger={
+                          <button
+                            type="button"
+                            className="inline-flex items-center justify-center w-8 h-8 text-[#6d7175] hover:text-[#202223] hover:bg-[#f1f2f4] rounded-lg transition-colors cursor-pointer"
+                            aria-label={`Actions for ${fullName}`}
+                          >
+                            <MoreHorizontal className="w-4 h-4" />
+                          </button>
+                        }
+                        items={[
+                          {
+                            label: 'Edit customer',
+                            icon: <Pencil className="w-3.5 h-3.5" />,
+                            href: `/admin/customers/${c.id}/edit`,
+                          },
+                          {
+                            label: 'View profile',
+                            icon: <User className="w-3.5 h-3.5" />,
+                            href: `/admin/customers/${c.id}`,
+                          },
+                          { label: '', divider: true },
+                          {
+                            label: 'Delete',
+                            icon: <Trash2 className="w-3.5 h-3.5 text-red-500" />,
+                            destructive: true,
+                            onClick: () => setDeleteTarget(c),
+                          },
+                        ]}
+                      />
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
           </div>
         )}
 
-        {/* Pagination Controls */}
-        {total > 0 && (
-          <div className="p-3 sm:p-4 border-t border-[#e1e3e5] flex items-center justify-between text-xs text-[#6d7175]">
+        {/* Pagination */}
+        {totalPages > 1 && (
+          <div className="px-5 py-3 bg-[#fcfcfc] border-t border-[#f1f2f4] rounded-b-2xl flex items-center justify-between text-xs text-[#6d7175]">
             <span>
-              Showing {initialCustomers.length} of {total} customer(s)
+              Page <strong className="text-[#202223]">{page}</strong> of{' '}
+              <strong className="text-[#202223]">{totalPages}</strong> ({total} customers)
             </span>
-
-            <div className="flex items-center gap-2">
-              <span>
-                Page {page} of {totalPages}
-              </span>
-              <div className="flex items-center gap-1">
-                <button
-                  type="button"
-                  disabled={page <= 1}
-                  onClick={() => updateQuery('page', String(page - 1))}
-                  className="p-1 rounded border border-[#c9cccf] hover:bg-[#f6f6f7] disabled:opacity-40 disabled:cursor-not-allowed"
-                >
-                  <ChevronLeft className="w-4 h-4" />
-                </button>
-                <button
-                  type="button"
-                  disabled={page >= totalPages}
-                  onClick={() => updateQuery('page', String(page + 1))}
-                  className="p-1 rounded border border-[#c9cccf] hover:bg-[#f6f6f7] disabled:opacity-40 disabled:cursor-not-allowed"
-                >
-                  <ChevronRight className="w-4 h-4" />
-                </button>
-              </div>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                disabled={page <= 1}
+                onClick={() => updateQuery('page', String(page - 1))}
+                className="inline-flex items-center justify-center w-8 h-8 rounded-lg border border-[#c9cccf] bg-white hover:bg-[#f6f6f7] disabled:opacity-40 cursor-pointer"
+              >
+                <ChevronLeft className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                disabled={page >= totalPages}
+                onClick={() => updateQuery('page', String(page + 1))}
+                className="inline-flex items-center justify-center w-8 h-8 rounded-lg border border-[#c9cccf] bg-white hover:bg-[#f6f6f7] disabled:opacity-40 cursor-pointer"
+              >
+                <ChevronRight className="w-4 h-4" />
+              </button>
             </div>
           </div>
         )}
-      </AdminCard>
+      </div>
+
+      {/* Single Delete Dialog */}
+      <AdminConfirmDialog
+        isOpen={!!deleteTarget}
+        title="Delete Customer"
+        message={`Are you sure you want to delete "${deleteTarget?.firstName || ''} ${deleteTarget?.lastName || deleteTarget?.email || ''}"? This action cannot be undone.`}
+        confirmText="Delete"
+        loading={isPerformingBulkAction}
+        onConfirm={() => deleteTarget && handleBulkAction('delete', undefined, [deleteTarget.id])}
+        onClose={() => setDeleteTarget(null)}
+      />
+
+      {/* Bulk Delete Dialog */}
+      <AdminConfirmDialog
+        isOpen={bulkDeleteOpen}
+        title="Delete Selected Customers"
+        message={`Are you sure you want to delete ${selectedIds.length} ${
+          selectedIds.length === 1 ? 'customer' : 'customers'
+        }? This action cannot be undone.`}
+        confirmText={`Delete ${selectedIds.length}`}
+        loading={isPerformingBulkAction}
+        onConfirm={() => handleBulkAction('delete')}
+        onClose={() => setBulkDeleteOpen(false)}
+      />
+
+      {/* Tag Modal */}
+      {showTagModal && (
+        <AdminModal
+          isOpen={showTagModal}
+          onClose={() => setShowTagModal(false)}
+          title={tagAction === 'add' ? 'Add tags' : 'Remove tags'}
+        >
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              const parsed = tagsInput
+                .split(',')
+                .map((t) => t.trim())
+                .filter(Boolean);
+              if (parsed.length > 0) {
+                handleBulkAction(tagAction === 'add' ? 'addTags' : 'removeTags', {
+                  tags: parsed,
+                });
+              }
+            }}
+            className="space-y-4"
+          >
+            <div>
+              <label className="block text-xs font-semibold text-[#202223] mb-1.5">
+                Tags (comma-separated)
+              </label>
+              <input
+                type="text"
+                value={tagsInput}
+                onChange={(e) => setTagsInput(e.target.value)}
+                placeholder="vip, wholesale"
+                className="w-full px-3.5 py-2 border border-[#c9cccf] rounded-xl text-xs text-[#202223]"
+                required
+              />
+            </div>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setShowTagModal(false)}
+                className="px-4 py-2 border border-[#c9cccf] rounded-xl text-xs font-semibold text-[#202223] cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={isPerformingBulkAction}
+                className="px-4 py-2 bg-[var(--brand-primary,#1a1a1a)] text-white rounded-xl text-xs font-semibold cursor-pointer disabled:opacity-50"
+              >
+                {isPerformingBulkAction ? 'Saving...' : 'Apply'}
+              </button>
+            </div>
+          </form>
+        </AdminModal>
+      )}
 
       {/* Export Modal */}
       {showExportModal && (
@@ -719,39 +793,26 @@ export default function CustomersTableClient({
           isOpen={showExportModal}
           onClose={() => setShowExportModal(false)}
           title="Export customers"
-          footer={
-            <div className="flex justify-end gap-2">
-              <AdminButton variant="secondary" onClick={() => setShowExportModal(false)}>
-                Cancel
-              </AdminButton>
-            </div>
-          }
         >
-          <div className="space-y-4 text-xs">
-            <p className="text-[#6d7175]">
-              Download customer records formatted as a Shopify-compatible CSV file.
+          <div className="space-y-4">
+            <p className="text-xs text-[#6d7175]">
+              Download your customer directory as a CSV file.
             </p>
-
-            <div className="space-y-2">
+            <div className="flex flex-col gap-2">
               <button
                 type="button"
                 onClick={() => handleExport('all')}
-                className="w-full text-left p-3 rounded-lg border border-[#e1e3e5] hover:bg-[#f6f6f7] transition-colors"
+                className="w-full px-4 py-2.5 bg-[var(--brand-primary,#1a1a1a)] text-white rounded-xl text-xs font-semibold cursor-pointer"
               >
-                <p className="font-semibold text-[#202223]">Export all customers</p>
-                <p className="text-[11px] text-[#6d7175]">All {total} customers in your database</p>
+                Export all customers ({total})
               </button>
-
               {selectedIds.length > 0 && (
                 <button
                   type="button"
                   onClick={() => handleExport('selected')}
-                  className="w-full text-left p-3 rounded-lg border border-[#e1e3e5] hover:bg-[#f6f6f7] transition-colors"
+                  className="w-full px-4 py-2.5 bg-white border border-[#c9cccf] text-[#202223] rounded-xl text-xs font-semibold cursor-pointer"
                 >
-                  <p className="font-semibold text-[#202223]">Export selected customers</p>
-                  <p className="text-[11px] text-[#6d7175]">
-                    {selectedIds.length} customer(s) selected
-                  </p>
+                  Export selected ({selectedIds.length})
                 </button>
               )}
             </div>
@@ -761,125 +822,97 @@ export default function CustomersTableClient({
 
       {/* Import Modal */}
       {showImportModal && (
-        <AdminModal
-          isOpen={showImportModal}
-          onClose={() => {
-            setShowImportModal(false);
-            setImportResult(null);
-          }}
-          title="Import customers by CSV"
-          footer={
-            <div className="flex justify-end gap-2">
-              <AdminButton
-                variant="secondary"
-                onClick={() => {
-                  setShowImportModal(false);
-                  setImportResult(null);
-                }}
-              >
-                {importResult ? 'Close' : 'Cancel'}
-              </AdminButton>
-            </div>
-          }
-        >
-          <div className="space-y-4 text-xs">
-            {importResult ? (
-              <div className="space-y-3">
-                <div
-                  className={`p-3 rounded-lg border ${
-                    importResult.success
-                      ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
-                      : 'bg-amber-50 border-amber-200 text-amber-800'
-                  }`}
+        <AdminPortal>
+          <div
+            className="fixed inset-0 z-[120] bg-black/50 backdrop-blur-xs flex items-center justify-center p-4"
+            onClick={() => !importing && setShowImportModal(false)}
+          >
+            <form
+              onSubmit={handleImportSubmit}
+              className="bg-white rounded-2xl max-w-md w-full shadow-2xl border border-[#e1e3e5] overflow-hidden animate-in fade-in zoom-in-95 duration-150"
+              onClick={(e) => e.stopPropagation()}
+            >
+              {/* Header */}
+              <div className="px-5 py-3 border-b border-[#f1f2f4] flex items-center justify-between gap-4">
+                <h3 className="text-sm font-semibold text-[#202223]">Import customers</h3>
+                <button
+                  type="button"
+                  onClick={() => setShowImportModal(false)}
+                  disabled={importing}
+                  className="p-1 text-[#8c9196] hover:text-[#202223] rounded-lg hover:bg-[#f1f2f4] transition-colors cursor-pointer disabled:opacity-40"
+                  aria-label="Close"
                 >
-                  <p className="font-bold">
-                    Import summary: {importResult.importedCount} created, {importResult.updatedCount}{' '}
-                    updated, {importResult.failedCount} failed.
-                  </p>
-                </div>
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
 
-                {importResult.errors && importResult.errors.length > 0 && (
-                  <div className="max-h-40 overflow-y-auto space-y-1 p-2 bg-red-50 text-red-700 rounded border border-red-200 text-[11px]">
-                    {importResult.errors.map((err, i) => (
-                      <p key={i}>• {err}</p>
-                    ))}
+              {/* Body */}
+              <div className="px-5 py-3.5 space-y-3">
+                <label className="flex flex-col items-center justify-center border-2 border-dashed border-[#c9cccf] hover:border-[var(--brand-primary,#1a1a1a)] rounded-xl p-5 text-center cursor-pointer bg-[#fafbfb] hover:bg-[#f6f6f7] transition-colors">
+                  <input
+                    type="file"
+                    accept=".csv,text/csv"
+                    onChange={(e) => {
+                      setImportFile(e.target.files?.[0] || null);
+                      setImportResult(null);
+                    }}
+                    className="sr-only"
+                    required={!importFile}
+                  />
+                  {importFile ? (
+                    <>
+                      <Upload className="w-6 h-6 text-emerald-600 mb-1.5" />
+                      <span className="text-xs font-semibold text-[#202223] truncate max-w-full">
+                        {importFile.name}
+                      </span>
+                      <span className="text-[11px] text-[#6d7175] mt-0.5">
+                        {(importFile.size / 1024).toFixed(1)} KB · Click to change file
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      <Upload className="w-6 h-6 text-[#8c9196] mb-1.5" />
+                      <span className="text-xs font-semibold text-[#202223]">
+                        Choose a CSV file
+                      </span>
+                      <span className="text-[11px] text-[#6d7175] mt-0.5">
+                        Upload customer directory `.csv`
+                      </span>
+                    </>
+                  )}
+                </label>
+
+                {importResult && (
+                  <div className="p-3 rounded-xl bg-[#f6f6f7] border border-[#e1e3e5] text-xs space-y-1">
+                    <p className="font-semibold text-[#202223]">
+                      Imported: {importResult.importedCount} · Updated: {importResult.updatedCount} ·
+                      Failed: {importResult.failedCount}
+                    </p>
                   </div>
                 )}
               </div>
-            ) : (
-              <form onSubmit={handleImportSubmit} className="space-y-4">
-                <p className="text-[#6d7175]">
-                  Upload a Shopify-formatted customer CSV file. Existing customers matching by email
-                  will be updated with new tags or addresses.
-                </p>
 
-                <div className="border-2 border-dashed border-[#c9cccf] rounded-xl p-6 text-center bg-[#fafbfb]">
-                  <Upload className="w-8 h-8 text-[#8c9196] mx-auto mb-2" />
-                  <input
-                    type="file"
-                    accept=".csv"
-                    onChange={(e) => setImportFile(e.target.files?.[0] || null)}
-                    className="text-xs"
-                  />
-                  {importFile && (
-                    <p className="text-xs font-semibold text-neutral-900 mt-2">
-                      Selected: {importFile.name} ({(importFile.size / 1024).toFixed(1)} KB)
-                    </p>
-                  )}
-                </div>
-
-                <div className="flex justify-end">
-                  <AdminButton
-                    type="submit"
-                    variant="primary"
-                    disabled={!importFile || importing}
-                  >
-                    {importing ? 'Importing CSV...' : 'Start import'}
-                  </AdminButton>
-                </div>
-              </form>
-            )}
+              {/* Footer */}
+              <div className="px-5 py-2.5 border-t border-[#f1f2f4] flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowImportModal(false)}
+                  disabled={importing}
+                  className="px-3.5 py-1.5 bg-white border border-[#c9cccf] hover:bg-[#f6f6f7] rounded-xl text-xs font-semibold text-[#202223] transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  Close
+                </button>
+                <button
+                  type="submit"
+                  disabled={!importFile || importing}
+                  className="px-3.5 py-1.5 bg-[var(--brand-primary,#1a1a1a)] hover:opacity-90 text-white rounded-xl text-xs font-semibold shadow-xs transition-all cursor-pointer disabled:opacity-50"
+                >
+                  {importing ? 'Importing...' : 'Upload CSV'}
+                </button>
+              </div>
+            </form>
           </div>
-        </AdminModal>
-      )}
-
-      {/* Add / Remove Tags Modal */}
-      {showTagModal && (
-        <AdminModal
-          isOpen={showTagModal}
-          onClose={() => setShowTagModal(false)}
-          title={tagAction === 'add' ? 'Add customer tags' : 'Remove customer tags'}
-          footer={
-            <div className="flex justify-end gap-2">
-              <AdminButton variant="secondary" onClick={() => setShowTagModal(false)}>
-                Cancel
-              </AdminButton>
-              <AdminButton
-                variant="primary"
-                onClick={() =>
-                  handleBulkAction(tagAction === 'add' ? 'ADD_TAGS' : 'REMOVE_TAGS', {
-                    tags: tagsInput,
-                  })
-                }
-                disabled={!tagsInput.trim()}
-              >
-                Apply tags
-              </AdminButton>
-            </div>
-          }
-        >
-          <div className="space-y-3 text-xs">
-            <p className="text-[#6d7175]">
-              Enter tags separated by commas to {tagAction} to {selectedIds.length} selected
-              customer(s).
-            </p>
-            <AdminInput
-              placeholder="e.g. VIP, Wholesale, Preferred"
-              value={tagsInput}
-              onChange={(e) => setTagsInput(e.target.value)}
-            />
-          </div>
-        </AdminModal>
+        </AdminPortal>
       )}
     </div>
   );

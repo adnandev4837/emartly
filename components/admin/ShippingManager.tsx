@@ -25,6 +25,7 @@ import { formatPrice } from '@/lib/utilities';
 import { COUNTRIES, CountryOption } from '@/lib/constants/countries';
 import { AdminPortal } from './ui/AdminPortal';
 import { AdminConfirmDialog } from './ui/AdminConfirmDialog';
+import { useAdminToast } from './ui/AdminToast';
 
 interface ShippingZone {
   id: string;
@@ -52,7 +53,7 @@ interface ShippingManagerProps {
 export default function ShippingManager({ initialZones }: ShippingManagerProps) {
   const [zones, setZones] = useState<ShippingZone[]>(initialZones);
   const [loading, setLoading] = useState(false);
-  const [successMessage, setSuccessMessage] = useState('');
+  const { showToast } = useAdminToast();
 
   // Zone Modal State
   const [zoneModalOpen, setZoneModalOpen] = useState(false);
@@ -77,8 +78,8 @@ export default function ShippingManager({ initialZones }: ShippingManagerProps) 
   const [methodModalError, setMethodModalError] = useState<string | null>(null);
 
   const showNotification = (msg: string) => {
-    setSuccessMessage(msg);
-    setTimeout(() => setSuccessMessage(''), 3000);
+    const lower = msg.toLowerCase();
+    showToast(msg, lower.includes('delet') || lower.includes('remov') ? 'delete' : 'success');
   };
 
   // Toggle Zone Active / Disabled
@@ -470,13 +471,6 @@ export default function ShippingManager({ initialZones }: ShippingManagerProps) 
           Add Shipping Zone
         </button>
       </div>
-
-      {successMessage && (
-        <div className="px-4 py-3 bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs rounded-xl flex items-center gap-2 animate-in fade-in">
-          <Check className="w-4 h-4 text-emerald-600 shrink-0" />
-          <span>{successMessage}</span>
-        </div>
-      )}
 
       {/* Shipping Zones List */}
       <div className="space-y-4">

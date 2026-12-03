@@ -2252,9 +2252,9 @@ export default function ThemeCustomizer({ initialThemeData, collections }: Theme
         {/* Left: Exit & Theme status */}
         <div className="flex items-center gap-3">
           <Link
-            href="/admin"
+            href="/admin/online-store"
             className="p-1.5 text-gray-400 hover:text-white rounded-md hover:bg-[#282828] transition-colors"
-            title="Exit customizer"
+            title="Exit to Themes"
           >
             <ArrowLeft className="w-4 h-4" />
           </Link>
@@ -2268,7 +2268,11 @@ export default function ThemeCustomizer({ initialThemeData, collections }: Theme
                 : 'bg-emerald-950 text-emerald-400 border-emerald-800'
                 }`}
             >
-              {hasUnsavedChanges ? 'Draft (Unsaved)' : 'Live Theme'}
+              {hasUnsavedChanges
+                ? 'Draft (Unsaved)'
+                : themeData.isDraft
+                  ? 'Draft Theme'
+                  : 'Live Theme'}
             </span>
           </div>
         </div>

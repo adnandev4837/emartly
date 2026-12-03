@@ -9,6 +9,88 @@ import {
   ThemeFullPayload,
 } from '@/types/theme';
 
+export interface ThemePresetDefinition {
+  key: string;
+  name: string;
+  tagline: string;
+  primaryColor: string;
+  secondaryColor: string;
+  backgroundColor: string;
+  textColor: string;
+  accentColor: string;
+  headingFont: string;
+  bodyFont: string;
+  borderRadius: string;
+}
+
+export const THEME_PRESETS: ThemePresetDefinition[] = [
+  {
+    key: 'dawn',
+    name: 'Modern Dawn',
+    tagline: 'Clean editorial minimalism with crisp typography and balanced spacing.',
+    primaryColor: '#0F172A',
+    secondaryColor: '#475569',
+    backgroundColor: '#FFFFFF',
+    textColor: '#0F172A',
+    accentColor: '#10B981',
+    headingFont: 'Inter',
+    bodyFont: 'Inter',
+    borderRadius: '0.5rem',
+  },
+  {
+    key: 'atelier',
+    name: 'Atelier Luxury',
+    tagline: 'Warm luxury palette with refined serif headings for fashion & lifestyle.',
+    primaryColor: '#1C1917',
+    secondaryColor: '#78716C',
+    backgroundColor: '#FAF9F6',
+    textColor: '#1C1917',
+    accentColor: '#B45309',
+    headingFont: 'Playfair Display',
+    bodyFont: 'Inter',
+    borderRadius: '0.25rem',
+  },
+  {
+    key: 'vanguard',
+    name: 'Vanguard Tech',
+    tagline: 'High-contrast modern commerce built for electronics & gear.',
+    primaryColor: '#09090B',
+    secondaryColor: '#52525B',
+    backgroundColor: '#FFFFFF',
+    textColor: '#09090B',
+    accentColor: '#2563EB',
+    headingFont: 'Plus Jakarta Sans',
+    bodyFont: 'Inter',
+    borderRadius: '0.75rem',
+  },
+  {
+    key: 'botanical',
+    name: 'Botanical Organic',
+    tagline: 'Earthy forest tones and soft rounded cards for wellness & beauty.',
+    primaryColor: '#14532D',
+    secondaryColor: '#4D7C0F',
+    backgroundColor: '#FBFDFB',
+    textColor: '#1A2E1A',
+    accentColor: '#D97706',
+    headingFont: 'DM Sans',
+    bodyFont: 'DM Sans',
+    borderRadius: '1rem',
+  },
+  {
+    key: 'pop-studio',
+    name: 'Pop Studio',
+    tagline: 'Bold streetwear aesthetic with vibrant rose accents and sharp edges.',
+    primaryColor: '#18181B',
+    secondaryColor: '#71717A',
+    backgroundColor: '#FFFFFF',
+    textColor: '#18181B',
+    accentColor: '#E11D48',
+    headingFont: 'Space Grotesk',
+    bodyFont: 'Inter',
+    borderRadius: '0.375rem',
+  },
+];
+
 export const themeService = {
   /**
    * Get or initialize the active theme and ensure default templates exist.
@@ -190,10 +272,42 @@ export const themeService = {
   },
 
   /**
+   * Fetch a specific theme by ID (ensuring default templates exist).
+   */
+  async getThemeById(themeId: string) {
+    const existing = await prisma.theme.findUnique({
+      where: { id: themeId },
+      include: { settings: true },
+    });
+    if (!existing) {
+      throw new Error('Theme not found');
+    }
+
+    await this.ensureDefaultTemplates(existing.id);
+
+    const populated = await prisma.theme.findUnique({
+      where: { id: existing.id },
+      include: {
+        settings: true,
+        templates: {
+          orderBy: { createdAt: 'asc' },
+          include: {
+            sections: {
+              orderBy: { position: 'asc' },
+            },
+          },
+        },
+      },
+    });
+
+    return populated!;
+  },
+
+  /**
    * Return full theme payload for the Theme Editor.
    */
-  async getFullThemeData(activeTemplateHandle = 'index'): Promise<ThemeFullPayload> {
-    const theme = await this.getActiveTheme();
+  async getFullThemeData(activeTemplateHandle = 'index', themeId?: string): Promise<ThemeFullPayload> {
+    const theme = themeId ? await this.getThemeById(themeId) : await this.getActiveTheme();
     const settings = theme.settings;
 
     const parsedSettings: ThemeSettingsConfig = {
@@ -721,7 +835,7 @@ export const themeService = {
    * Publish Theme & Create Version Snapshot
    */
   async publishTheme(themeId: string, versionName?: string, notes?: string) {
-    const full = await this.getFullThemeData();
+    const full = await this.getFullThemeData('index', themeId);
 
     // Create a snapshot
     const snapshot = JSON.stringify({
@@ -741,6 +855,10 @@ export const themeService = {
           notes: notes || 'Published live via Theme Customizer',
           snapshot,
         },
+      }),
+      prisma.theme.updateMany({
+        where: { id: { not: themeId } },
+        data: { isCurrent: false, isDraft: true },
       }),
       prisma.theme.update({
         where: { id: themeId },
@@ -808,5 +926,307 @@ export const themeService = {
     }
 
     return { success: true };
+  },
+
+  /**
+   * List all themes (ensuring at least the active theme exists).
+   */
+  async listThemes() {
+    await this.getActiveTheme();
+    return prisma.theme.findMany({
+      include: {
+        settings: true,
+        _count: {
+          select: {
+            templates: true,
+            sections: true,
+            versions: true,
+          },
+        },
+      },
+      orderBy: [{ isCurrent: 'desc' }, { updatedAt: 'desc' }],
+    });
+  },
+
+  /**
+   * Create a new draft theme from a curated preset.
+   */
+  async createThemeFromPreset(name: string, presetKey = 'dawn') {
+    const preset = THEME_PRESETS.find((p) => p.key === presetKey) || THEME_PRESETS[0];
+    const themeName = name.trim() || preset.name;
+
+    const created = await prisma.theme.create({
+      data: {
+        name: themeName,
+        isCurrent: false,
+        isDraft: true,
+        settings: {
+          create: {
+            primaryColor: preset.primaryColor,
+            secondaryColor: preset.secondaryColor,
+            backgroundColor: preset.backgroundColor,
+            textColor: preset.textColor,
+            accentColor: preset.accentColor,
+            headingFont: preset.headingFont,
+            bodyFont: preset.bodyFont,
+            borderRadius: preset.borderRadius,
+          },
+        },
+      },
+    });
+
+    await this.ensureDefaultTemplates(created.id);
+
+    return prisma.theme.findUnique({
+      where: { id: created.id },
+      include: {
+        settings: true,
+        _count: { select: { templates: true, sections: true, versions: true } },
+      },
+    });
+  },
+
+  /**
+   * Duplicate an existing theme (including settings, templates, and sections) as a draft.
+   */
+  async duplicateTheme(sourceThemeId: string, newName?: string) {
+    const source = await this.getThemeById(sourceThemeId);
+    const copyName = (newName || `Copy of ${source.name}`).trim();
+
+    const s = source.settings;
+    const duplicated = await prisma.theme.create({
+      data: {
+        name: copyName,
+        isCurrent: false,
+        isDraft: true,
+        settings: s
+          ? {
+              create: {
+                primaryColor: s.primaryColor,
+                secondaryColor: s.secondaryColor,
+                backgroundColor: s.backgroundColor,
+                textColor: s.textColor,
+                accentColor: s.accentColor,
+                headingFont: s.headingFont,
+                bodyFont: s.bodyFont,
+                borderRadius: s.borderRadius,
+                containerWidth: s.containerWidth,
+                productCardStyle: s.productCardStyle,
+                headerSettings: s.headerSettings,
+                footerSettings: s.footerSettings,
+                announcementSettings: s.announcementSettings,
+                buttonStyle: s.buttonStyle,
+                layoutSpacing: s.layoutSpacing,
+                customCss: s.customCss,
+              },
+            }
+          : undefined,
+      },
+    });
+
+    for (const tpl of source.templates) {
+      const createdTpl = await prisma.pageTemplate.create({
+        data: {
+          themeId: duplicated.id,
+          pageType: tpl.pageType,
+          name: tpl.name,
+          handle: tpl.handle,
+          isDefault: tpl.isDefault,
+        },
+      });
+
+      for (const sec of tpl.sections) {
+        await prisma.themeSection.create({
+          data: {
+            themeId: duplicated.id,
+            templateId: createdTpl.id,
+            sectionId: sec.sectionId,
+            sectionType: sec.sectionType,
+            position: sec.position,
+            isVisible: sec.isVisible,
+            settings: sec.settings,
+            blocks: sec.blocks,
+          },
+        });
+      }
+    }
+
+    return prisma.theme.findUnique({
+      where: { id: duplicated.id },
+      include: {
+        settings: true,
+        _count: { select: { templates: true, sections: true, versions: true } },
+      },
+    });
+  },
+
+  /**
+   * Rename a theme.
+   */
+  async renameTheme(themeId: string, name: string) {
+    const trimmed = name.trim();
+    if (!trimmed) throw new Error('Theme name is required');
+    return prisma.theme.update({
+      where: { id: themeId },
+      data: { name: trimmed },
+    });
+  },
+
+  /**
+   * Activate / publish a theme from the library as the live storefront theme.
+   */
+  async activateTheme(themeId: string) {
+    await this.getThemeById(themeId);
+    return this.publishTheme(themeId, undefined, 'Published from Online Store Themes');
+  },
+
+  /**
+   * Delete a draft theme from the library (cannot delete the live theme).
+   */
+  async deleteTheme(themeId: string) {
+    const theme = await prisma.theme.findUnique({ where: { id: themeId } });
+    if (!theme) throw new Error('Theme not found');
+    if (theme.isCurrent) {
+      throw new Error('Cannot delete the currently published theme');
+    }
+    await prisma.theme.delete({ where: { id: themeId } });
+    return { success: true };
+  },
+
+  /**
+   * Export a theme (settings, templates, and sections) as a portable JSON bundle.
+   */
+  async exportTheme(themeId: string) {
+    const theme = await this.getThemeById(themeId);
+    const s = theme.settings;
+
+    return {
+      format: 'emartly-theme-v1',
+      exportedAt: new Date().toISOString(),
+      name: theme.name,
+      settings: s
+        ? {
+            primaryColor: s.primaryColor,
+            secondaryColor: s.secondaryColor,
+            backgroundColor: s.backgroundColor,
+            textColor: s.textColor,
+            accentColor: s.accentColor,
+            headingFont: s.headingFont,
+            bodyFont: s.bodyFont,
+            borderRadius: s.borderRadius,
+            containerWidth: s.containerWidth,
+            productCardStyle: s.productCardStyle,
+            headerSettings: s.headerSettings,
+            footerSettings: s.footerSettings,
+            announcementSettings: s.announcementSettings,
+            buttonStyle: s.buttonStyle,
+            layoutSpacing: s.layoutSpacing,
+            customCss: s.customCss,
+          }
+        : {},
+      templates: theme.templates.map((tpl) => ({
+        pageType: tpl.pageType,
+        name: tpl.name,
+        handle: tpl.handle,
+        isDefault: tpl.isDefault,
+        sections: tpl.sections.map((sec) => ({
+          sectionId: sec.sectionId,
+          sectionType: sec.sectionType,
+          position: sec.position,
+          isVisible: sec.isVisible,
+          settings: sec.settings,
+          blocks: sec.blocks,
+        })),
+      })),
+    };
+  },
+
+  /**
+   * Import a theme from an exported JSON bundle as a new draft theme.
+   */
+  async importTheme(payload: any, customName?: string) {
+    if (!payload || typeof payload !== 'object' || (!payload.settings && !Array.isArray(payload.templates))) {
+      throw new Error('Invalid theme file format');
+    }
+
+    const themeName = (customName || payload.name || 'Imported Theme').trim();
+    const s = payload.settings || {};
+    const toJsonString = (val: any, fallback?: string) => {
+      if (typeof val === 'string') return val;
+      if (val && typeof val === 'object') return JSON.stringify(val);
+      return fallback;
+    };
+
+    const created = await prisma.theme.create({
+      data: {
+        name: themeName,
+        isCurrent: false,
+        isDraft: true,
+        settings: {
+          create: {
+            primaryColor: s.primaryColor || '#0F172A',
+            secondaryColor: s.secondaryColor || '#475569',
+            backgroundColor: s.backgroundColor || '#FFFFFF',
+            textColor: s.textColor || '#0F172A',
+            accentColor: s.accentColor || '#10B981',
+            headingFont: s.headingFont || 'Inter',
+            bodyFont: s.bodyFont || 'Inter',
+            borderRadius: s.borderRadius || '0.5rem',
+            containerWidth: s.containerWidth || '1280px',
+            ...(toJsonString(s.productCardStyle) ? { productCardStyle: toJsonString(s.productCardStyle)! } : {}),
+            ...(toJsonString(s.headerSettings) ? { headerSettings: toJsonString(s.headerSettings)! } : {}),
+            ...(toJsonString(s.footerSettings) ? { footerSettings: toJsonString(s.footerSettings)! } : {}),
+            ...(toJsonString(s.announcementSettings) ? { announcementSettings: toJsonString(s.announcementSettings)! } : {}),
+            ...(toJsonString(s.buttonStyle) ? { buttonStyle: toJsonString(s.buttonStyle)! } : {}),
+            ...(toJsonString(s.layoutSpacing) ? { layoutSpacing: toJsonString(s.layoutSpacing)! } : {}),
+            customCss: s.customCss || null,
+          },
+        },
+      },
+    });
+
+    if (Array.isArray(payload.templates) && payload.templates.length > 0) {
+      for (const tpl of payload.templates) {
+        if (!tpl.handle || !tpl.pageType) continue;
+        const createdTpl = await prisma.pageTemplate.create({
+          data: {
+            themeId: created.id,
+            pageType: String(tpl.pageType),
+            name: String(tpl.name || tpl.handle),
+            handle: String(tpl.handle),
+            isDefault: Boolean(tpl.isDefault),
+          },
+        });
+
+        if (Array.isArray(tpl.sections)) {
+          for (let i = 0; i < tpl.sections.length; i++) {
+            const sec = tpl.sections[i];
+            if (!sec.sectionType) continue;
+            await prisma.themeSection.create({
+              data: {
+                themeId: created.id,
+                templateId: createdTpl.id,
+                sectionId: String(sec.sectionId || `${sec.sectionType}-${i}`),
+                sectionType: String(sec.sectionType),
+                position: typeof sec.position === 'number' ? sec.position : i,
+                isVisible: sec.isVisible !== false,
+                settings: toJsonString(sec.settings, '{}')!,
+                blocks: sec.blocks ? toJsonString(sec.blocks) ?? null : null,
+              },
+            });
+          }
+        }
+      }
+    }
+
+    await this.ensureDefaultTemplates(created.id);
+
+    return prisma.theme.findUnique({
+      where: { id: created.id },
+      include: {
+        settings: true,
+        _count: { select: { templates: true, sections: true, versions: true } },
+      },
+    });
   },
 };

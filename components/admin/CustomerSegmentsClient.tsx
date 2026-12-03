@@ -12,6 +12,7 @@ import {
   AdminInput,
   AdminSelect,
   AdminEmptyState,
+  useAdminToast,
 } from '@/components/admin/ui';
 import {
   Layers,
@@ -52,7 +53,7 @@ export default function CustomerSegmentsClient({
   const [saving, setSaving] = useState(false);
   const [previewCount, setPreviewCount] = useState<number | null>(null);
   const [isPreviewing, setIsPreviewing] = useState(false);
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const { showToast } = useAdminToast();
 
   // Open modal for create
   const handleOpenCreate = () => {
@@ -147,11 +148,11 @@ export default function CustomerSegmentsClient({
       const data = await res.json();
 
       setShowBuilderModal(false);
-      setToastMessage(isNew ? 'Segment created' : 'Segment updated');
+      showToast(isNew ? 'Segment created' : 'Segment updated', 'success');
       router.refresh();
       window.location.reload();
     } catch (err: any) {
-      alert(err.message || 'Error saving segment');
+      showToast(err.message || 'Error saving segment', 'error');
     } finally {
       setSaving(false);
     }
@@ -168,9 +169,9 @@ export default function CustomerSegmentsClient({
       if (!res.ok) throw new Error('Delete failed');
 
       setSegments(segments.filter((s) => s.id !== id));
-      setToastMessage(`Segment "${name}" deleted`);
+      showToast(`Segment "${name}" deleted`, 'delete');
     } catch (err: any) {
-      alert(err.message || 'Error deleting segment');
+      showToast(err.message || 'Error deleting segment', 'error');
     }
   };
 
@@ -181,21 +182,6 @@ export default function CustomerSegmentsClient({
 
   return (
     <div className="space-y-6 pb-20">
-      {/* Toast Alert */}
-      {toastMessage && (
-        <div className="fixed top-4 right-4 z-50 bg-neutral-900 text-white text-xs px-4 py-2.5 rounded-lg shadow-lg flex items-center gap-2">
-          <Check className="w-4 h-4 text-emerald-400" />
-          <span>{toastMessage}</span>
-          <button
-            type="button"
-            onClick={() => setToastMessage(null)}
-            className="ml-2 text-neutral-400 hover:text-white"
-          >
-            ×
-          </button>
-        </div>
-      )}
-
       {/* Page Header */}
       <AdminPageHeader
         breadcrumbs={[

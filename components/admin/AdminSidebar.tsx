@@ -7,6 +7,7 @@ import {
   Home,
   Inbox,
   Tag,
+  LayoutGrid,
   User,
   TrendingUp,
   Percent,
@@ -16,6 +17,8 @@ import {
   BarChart3,
   Store,
   Sparkles,
+  ListFilter,
+  MessageCircle,
   SlidersHorizontal,
   Menu as MenuIcon,
   ShieldCheck,
@@ -30,8 +33,11 @@ import {
   LogOut,
   X,
   Search,
+  Image as ImageIcon,
 } from 'lucide-react';
 import { checkUserHasPermission } from '@/lib/auth/permissions';
+import { APP_CATALOG, AppIconName } from '@/apps/registry';
+import { WhatsAppSvgIcon } from '@/components/storefront/WhatsAppFloatingButton';
 
 export interface AdminSidebarProps {
   adminName?: string;
@@ -44,6 +50,7 @@ export interface AdminSidebarProps {
   storeName?: string;
   logoUrl?: string;
   orderCount?: number;
+  installedAppSlugs?: string[];
   onOpenSearch?: () => void;
 }
 
@@ -95,6 +102,7 @@ export default function AdminSidebar({
   storeName,
   logoUrl,
   orderCount,
+  installedAppSlugs = [],
   onOpenSearch,
 }: AdminSidebarProps) {
   const pathname = usePathname();
@@ -170,10 +178,11 @@ export default function AdminSidebar({
       permission: 'orders:view',
     },
     { name: 'Products', href: '/admin/products', icon: Tag, permission: 'products:view' },
+    { name: 'Collections', href: '/admin/collections', icon: LayoutGrid, permission: 'products:view' },
     { name: 'Customers', href: '/admin/customers', icon: User, permission: 'customers:view' },
-    { name: 'Growth', href: '/admin/analytics', icon: TrendingUp, permission: 'analytics:view' },
     { name: 'Discounts', href: '/admin/discounts', icon: Percent, permission: 'discounts:view' },
-    { name: 'Content', href: '/admin/content', icon: FileText, permission: 'pages:view' },
+    { name: 'Pages', href: '/admin/pages', icon: FileText, permission: 'pages:view' },
+    { name: 'Media', href: '/admin/media', icon: ImageIcon, permission: 'products:view' },
     { name: 'Analytics', href: '/admin/analytics', icon: BarChart3, permission: 'analytics:view' },
   ];
 
@@ -181,7 +190,7 @@ export default function AdminSidebar({
   const salesChannelItems: NavItem[] = [
     {
       name: 'Online Store',
-      href: '/admin/online-store/customize',
+      href: '/admin/online-store',
       icon: Store,
       showCustomizerActions: true,
       permission: 'customizer:view',
@@ -194,15 +203,50 @@ export default function AdminSidebar({
     },
   ];
 
-  // Apps section
-  const appItems: NavItem[] = [
-    {
-      name: 'Storefront Filters',
-      href: '/admin/filters',
-      icon: SlidersHorizontal,
-      permission: 'filters:view',
-    },
-  ];
+  // Apps section (dynamically populated from installed apps)
+  const StorefrontFiltersSidebarIcon = ({ className }: { className?: string }) => (
+    <svg viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">
+      <path
+        d="M3.5 6.5h17M3.5 12h17M3.5 17.5h17"
+        stroke="currentColor"
+        strokeWidth="2.1"
+        strokeLinecap="round"
+        strokeOpacity="0.4"
+      />
+      <path
+        d="M3.5 6.5h6.5M3.5 12h11.5M3.5 17.5h4.5"
+        stroke="currentColor"
+        strokeWidth="2.1"
+        strokeLinecap="round"
+      />
+      <circle cx="10" cy="6.5" r="2.2" fill="currentColor" />
+      <circle cx="15" cy="12" r="2.2" fill="currentColor" />
+      <circle cx="8" cy="17.5" r="2.2" fill="currentColor" />
+    </svg>
+  );
+
+  const WhatsAppSidebarIcon = ({ className }: { className?: string }) => (
+    <WhatsAppSvgIcon className={className} />
+  );
+
+  const appIconMap: Record<AppIconName, React.ElementType> = {
+    ListFilter: StorefrontFiltersSidebarIcon,
+    MessageCircle: WhatsAppSidebarIcon,
+    SlidersHorizontal,
+    Sparkles,
+    Package: ShoppingBag,
+    BarChart3,
+    Globe,
+  };
+
+  const appItems: NavItem[] = APP_CATALOG.filter((app) =>
+    installedAppSlugs.includes(app.slug)
+  ).map((app) => ({
+    name: app.name,
+    href: app.href,
+    icon: appIconMap[app.iconName] || SlidersHorizontal,
+    permission: app.permission,
+  }));
 
   // Filter items based on permissions
   const filterByPerm = (items: NavItem[]) =>
@@ -414,7 +458,7 @@ export default function AdminSidebar({
                       <ArrowUpRight className="w-3.5 h-3.5" />
                     </a>
                     <Link
-                      href={item.href}
+                      href="/admin/online-store/customize"
                       title="Customize store"
                       className="p-1 rounded text-[#8A8A8A] hover:text-white hover:bg-[#2e2e2e] transition-colors"
                     >
@@ -463,10 +507,17 @@ export default function AdminSidebar({
         {/* Section: Apps > */}
         <div className="space-y-0.5 pt-1">
           {!collapsed ? (
-            <div className="flex items-center gap-1 px-2.5 py-1 text-[12px] font-medium text-[#7d7d7d]">
+            <Link
+              href="/admin/apps"
+              className={`flex items-center justify-between px-2.5 py-1 rounded-lg text-[12px] font-medium transition-colors ${
+                pathname === '/admin/apps'
+                  ? 'text-white bg-[#1a1a1a]'
+                  : 'text-[#7d7d7d] hover:text-white'
+              }`}
+            >
               <span>Apps</span>
               <ChevronRight className="w-3.5 h-3.5 text-[#6e6e6e]" />
-            </div>
+            </Link>
           ) : (
             <div className="my-1.5 border-t border-[#1a1a1a]" />
           )}

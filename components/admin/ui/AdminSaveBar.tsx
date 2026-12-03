@@ -24,11 +24,11 @@ export function AdminSaveBar({
   return (
     <AdminPortal>
       <div
-        className="fixed top-3 left-1/2 -translate-x-1/2 lg:left-[calc(50%+120px)] z-[95] pointer-events-auto"
+        className="fixed top-0 lg:top-2 left-0 lg:left-[240px] right-0 lg:right-2 h-14 flex items-center justify-center z-[95] pointer-events-none px-4"
         role="region"
         aria-label="Unsaved changes bar"
       >
-        <div className="inline-flex items-center gap-3 rounded-full bg-[#000000] text-white pl-4 pr-1.5 py-1.5 shadow-[0_8px_30px_rgba(0,0,0,0.28)] border border-white/10 animate-in fade-in slide-in-from-top-2 duration-150">
+        <div className="pointer-events-auto inline-flex items-center gap-3 rounded-full bg-[#000000] text-white pl-4 pr-1.5 py-1.5 shadow-[0_8px_30px_rgba(0,0,0,0.28)] border border-white/10 animate-in fade-in slide-in-from-top-2 duration-150">
           <span className="text-xs font-medium text-white whitespace-nowrap select-none">
             {message}
           </span>

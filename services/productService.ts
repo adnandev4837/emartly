@@ -1,5 +1,6 @@
 import prisma from '@/lib/database/prisma';
 import { slugify } from '@/lib/utilities';
+import { ensureUncategorizedCollection } from '@/services/collectionService';
 import {
   ProductCreateInput,
   ProductUpdateInput,
@@ -143,7 +144,14 @@ export const productService = {
     const product = await prisma.product.findUnique({
       where: { id },
       include: {
-        variants: { orderBy: { position: 'asc' } },
+        variants: {
+          orderBy: { position: 'asc' },
+          include: {
+            inventoryLevels: {
+              include: { location: true },
+            },
+          },
+        },
         images: { orderBy: { position: 'asc' } },
         options: { orderBy: { position: 'asc' } },
         category: true,
@@ -309,6 +317,7 @@ export const productService = {
           publishedOnlineStore: data.publishedOnlineStore ?? true,
           publishedAt: data.publishedOnlineStore ? new Date() : null,
           taxable: data.taxable ?? true,
+          template: data.template || 'default',
           seoTitle: data.seoTitle || `${data.title} | Store`,
           seoDescription: data.seoDescription || data.description?.slice(0, 150) || null,
         },
@@ -353,6 +362,42 @@ export const productService = {
             optionsJson: JSON.stringify(v.options || {}),
           })),
         });
+
+        const createdVariants = await tx.productVariant.findMany({
+          where: { productId: product.id },
+          orderBy: { position: 'asc' },
+        });
+
+        if (data.variants && data.variants.length > 0) {
+          const levelRows: Array<{ variantId: string; locationId: string; available: number }> = [];
+          data.variants.forEach((v, idx) => {
+            const createdVariant = createdVariants[idx];
+            if (createdVariant && v.locationInventory && v.locationInventory.length > 0) {
+              for (const li of v.locationInventory) {
+                levelRows.push({
+                  variantId: createdVariant.id,
+                  locationId: li.locationId,
+                  available: Number(li.available) || 0,
+                });
+              }
+            }
+          });
+          if (levelRows.length > 0) {
+            await tx.inventoryLevel.createMany({ data: levelRows });
+          }
+        } else if (
+          data.locationInventory &&
+          data.locationInventory.length > 0 &&
+          createdVariants[0]
+        ) {
+          await tx.inventoryLevel.createMany({
+            data: data.locationInventory.map((li) => ({
+              variantId: createdVariants[0].id,
+              locationId: li.locationId,
+              available: Number(li.available) || 0,
+            })),
+          });
+        }
       }
 
       // 6. Create Images
@@ -367,16 +412,18 @@ export const productService = {
         });
       }
 
-      // 7. Associate Collections
-      if (data.collectionIds && data.collectionIds.length > 0) {
-        await tx.collectionProduct.createMany({
-          data: data.collectionIds.map((colId, idx) => ({
-            productId: product.id,
-            collectionId: colId,
-            position: idx,
-          })),
-        });
-      }
+      // 7. Associate Collections (fallback to Uncategorized when none selected)
+      const uncategorized = await ensureUncategorizedCollection(tx);
+      const nonUncatIds = (data.collectionIds || []).filter((cid) => cid !== uncategorized.id);
+      const finalCollectionIds = nonUncatIds.length > 0 ? nonUncatIds : [uncategorized.id];
+
+      await tx.collectionProduct.createMany({
+        data: finalCollectionIds.map((colId, idx) => ({
+          productId: product.id,
+          collectionId: colId,
+          position: idx,
+        })),
+      });
 
       // 8. Create Metafields
       if (data.metafields && data.metafields.length > 0) {
@@ -402,7 +449,7 @@ export const productService = {
       });
 
       return product.id;
-    });
+    }, { maxWait: 10000, timeout: 30000 });
 
     return await this.getById(createdId);
   },
@@ -460,6 +507,7 @@ export const productService = {
         hsCode: data.hsCode !== undefined ? data.hsCode : existing.hsCode,
         publishedOnlineStore: data.publishedOnlineStore !== undefined ? data.publishedOnlineStore : existing.publishedOnlineStore,
         taxable: data.taxable !== undefined ? data.taxable : existing.taxable,
+        template: data.template !== undefined ? data.template : existing.template,
         seoTitle: data.seoTitle !== undefined ? data.seoTitle : existing.seoTitle,
         seoDescription: data.seoDescription !== undefined ? data.seoDescription : existing.seoDescription,
       };
@@ -572,18 +620,73 @@ export const productService = {
               optionsJson: JSON.stringify(v.options || {}),
             };
 
+            let targetVariantId: string;
             if (v.id) {
               await tx.productVariant.update({
                 where: { id: v.id },
                 data: variantData,
               });
+              targetVariantId = v.id;
             } else {
-              await tx.productVariant.create({
+              const created = await tx.productVariant.create({
                 data: {
                   ...variantData,
                   productId: id,
                 },
               });
+              targetVariantId = created.id;
+            }
+
+            if (v.locationInventory && v.locationInventory.length > 0) {
+              for (const li of v.locationInventory) {
+                await tx.inventoryLevel.upsert({
+                  where: {
+                    variantId_locationId: {
+                      variantId: targetVariantId,
+                      locationId: li.locationId,
+                    },
+                  },
+                  create: {
+                    variantId: targetVariantId,
+                    locationId: li.locationId,
+                    available: Number(li.available) || 0,
+                  },
+                  update: {
+                    available: Number(li.available) || 0,
+                  },
+                });
+              }
+            }
+          }
+
+          if (
+            data.locationInventory &&
+            data.locationInventory.length > 0 &&
+            (!data.variants || data.variants.length === 0)
+          ) {
+            const targetVariant = await tx.productVariant.findFirst({
+              where: { productId: id },
+              orderBy: { position: 'asc' },
+            });
+            if (targetVariant) {
+              for (const li of data.locationInventory) {
+                await tx.inventoryLevel.upsert({
+                  where: {
+                    variantId_locationId: {
+                      variantId: targetVariant.id,
+                      locationId: li.locationId,
+                    },
+                  },
+                  create: {
+                    variantId: targetVariant.id,
+                    locationId: li.locationId,
+                    available: Number(li.available) || 0,
+                  },
+                  update: {
+                    available: Number(li.available) || 0,
+                  },
+                });
+              }
             }
           }
         }
@@ -609,18 +712,20 @@ export const productService = {
         }
       }
 
-      // 5. Update Collections if provided
+      // 5. Update Collections if provided (fallback to Uncategorized when empty)
       if (data.collectionIds !== undefined) {
+        const uncategorized = await ensureUncategorizedCollection(tx);
+        const nonUncatIds = data.collectionIds.filter((cid) => cid !== uncategorized.id);
+        const finalCollectionIds = nonUncatIds.length > 0 ? nonUncatIds : [uncategorized.id];
+
         await tx.collectionProduct.deleteMany({ where: { productId: id } });
-        if (data.collectionIds.length > 0) {
-          await tx.collectionProduct.createMany({
-            data: data.collectionIds.map((colId, idx) => ({
-              productId: id,
-              collectionId: colId,
-              position: idx,
-            })),
-          });
-        }
+        await tx.collectionProduct.createMany({
+          data: finalCollectionIds.map((colId, idx) => ({
+            productId: id,
+            collectionId: colId,
+            position: idx,
+          })),
+        });
       }
 
       // 6. Update Metafields if provided
@@ -669,7 +774,7 @@ export const productService = {
           metafields: true,
         },
       });
-    });
+    }, { maxWait: 10000, timeout: 30000 });
   },
 
   /**

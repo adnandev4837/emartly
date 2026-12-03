@@ -26,11 +26,15 @@ import {
   ShoppingCart,
   CheckCircle2,
   CreditCard,
+  Blocks,
+  MessageCircle,
 } from 'lucide-react';
 import AdminSearchModal from './AdminSearchModal';
 import { AdminDropdown } from './ui/AdminDropdown';
 import { AdminModal } from './ui/AdminModal';
 import { AdminButton } from './ui/AdminButton';
+import { AdminConfirmDialog } from './ui/AdminConfirmDialog';
+import { getAppBySlug } from '@/apps/registry';
 
 export interface AdminHeaderProps {
   onMobileMenuToggle?: () => void;
@@ -39,6 +43,7 @@ export interface AdminHeaderProps {
   adminEmail?: string;
   adminRole?: string;
   storeName?: string;
+  installedAppSlugs?: string[];
 }
 
 export default function AdminHeader({
@@ -48,6 +53,7 @@ export default function AdminHeader({
   adminEmail = 'admin@aura.local',
   adminRole = 'Owner',
   storeName,
+  installedAppSlugs = [],
 }: AdminHeaderProps) {
   const pathname = usePathname();
   const router = useRouter();
@@ -55,12 +61,42 @@ export default function AdminHeader({
   const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
   const [settingsTab, setSettingsTab] = useState<string>('general');
+  const [appsTab, setAppsTab] = useState<string>('All');
+  const [uninstallAppOpen, setUninstallAppOpen] = useState(false);
+  const [uninstallingApp, setUninstallingApp] = useState(false);
+
+  const activeInstalledApp = useMemo(() => {
+    const p = pathname || '';
+    if (!p.startsWith('/admin/apps/') || p.startsWith('/admin/apps/store/')) return null;
+    const slug = p.replace('/admin/apps/', '').split('/')[0];
+    if (!slug || !installedAppSlugs.includes(slug)) return null;
+    return getAppBySlug(slug) || null;
+  }, [pathname, installedAppSlugs]);
+
+  const handleUninstallApp = async () => {
+    if (!activeInstalledApp) return;
+    setUninstallingApp(true);
+    try {
+      const res = await fetch(
+        `/api/admin/apps?slug=${encodeURIComponent(activeInstalledApp.slug)}`,
+        { method: 'DELETE' }
+      );
+      if (res.ok) {
+        setUninstallAppOpen(false);
+        router.push('/admin/apps');
+        router.refresh();
+      }
+    } finally {
+      setUninstallingApp(false);
+    }
+  };
 
   useEffect(() => {
     const syncTabFromUrl = () => {
       if (typeof window === 'undefined') return;
-      const tab = new URLSearchParams(window.location.search).get('tab') || 'general';
-      setSettingsTab(tab);
+      const params = new URLSearchParams(window.location.search);
+      setSettingsTab(params.get('tab') || 'general');
+      setAppsTab(params.get('tab') || 'All');
     };
     syncTabFromUrl();
 
@@ -69,10 +105,17 @@ export default function AdminHeader({
       if (custom.detail) setSettingsTab(custom.detail);
     };
 
+    const handleAppsTab = (e: Event) => {
+      const custom = e as CustomEvent<string>;
+      if (custom.detail) setAppsTab(custom.detail);
+    };
+
     window.addEventListener('admin-settings-tab-change', handleCustomTab);
+    window.addEventListener('admin-apps-tab-change', handleAppsTab);
     window.addEventListener('popstate', syncTabFromUrl);
     return () => {
       window.removeEventListener('admin-settings-tab-change', handleCustomTab);
+      window.removeEventListener('admin-apps-tab-change', handleAppsTab);
       window.removeEventListener('popstate', syncTabFromUrl);
     };
   }, [pathname]);
@@ -119,14 +162,14 @@ export default function AdminHeader({
       else if (p === '/admin/discounts/new') crumbs = [{ label: 'Discounts', href: '/admin/discounts' }, { label: 'New' }];
       else if (p.endsWith('/edit')) crumbs = [{ label: 'Discounts', href: '/admin/discounts' }, { label: 'Edit' }];
       else crumbs = [{ label: 'Discounts', href: '/admin/discounts' }, { label: 'Details' }];
-    } else if (p.startsWith('/admin/content')) {
+    } else if (p.startsWith('/admin/pages') || p.startsWith('/admin/content')) {
       icon = FileText;
-      if (p === '/admin/content') crumbs = [{ label: 'Content' }];
-      else if (p === '/admin/content/new') crumbs = [{ label: 'Content', href: '/admin/content' }, { label: 'New' }];
-      else crumbs = [{ label: 'Content', href: '/admin/content' }, { label: 'Edit' }];
+      if (p === '/admin/pages' || p === '/admin/content') crumbs = [{ label: 'Pages' }];
+      else if (p === '/admin/pages/new' || p === '/admin/content/new') crumbs = [{ label: 'Pages', href: '/admin/pages' }, { label: 'New' }];
+      else crumbs = [{ label: 'Pages', href: '/admin/pages' }, { label: 'Edit' }];
     } else if (p.startsWith('/admin/media')) {
       icon = FileText;
-      crumbs = [{ label: 'Content', href: '/admin/content' }, { label: 'Media' }];
+      crumbs = [{ label: 'Media' }];
     } else if (p.startsWith('/admin/analytics')) {
       icon = BarChart3;
       crumbs = [{ label: 'Analytics' }];
@@ -136,6 +179,24 @@ export default function AdminHeader({
     } else if (p.startsWith('/admin/menus')) {
       icon = MenuIcon;
       crumbs = [{ label: 'Menus' }];
+    } else if (p.startsWith('/admin/apps')) {
+      icon = Blocks;
+      if (p === '/admin/apps') {
+        crumbs =
+          appsTab && appsTab !== 'All'
+            ? [{ label: 'Apps', href: '/admin/apps' }, { label: appsTab }]
+            : [{ label: 'Apps' }];
+      } else if (p.startsWith('/admin/apps/store/')) {
+        const slug = p.replace('/admin/apps/store/', '').split('/')[0];
+        const appDef = getAppBySlug(slug);
+        crumbs = [{ label: 'Apps', href: '/admin/apps' }, { label: appDef?.name || 'App Details' }];
+      } else {
+        const slug = p.replace('/admin/apps/', '').split('/')[0];
+        const appDef = getAppBySlug(slug);
+        if (slug === 'storefront-filters') icon = SlidersHorizontal;
+        if (slug === 'whatsapp-chat') icon = MessageCircle;
+        crumbs = [{ label: 'Apps', href: '/admin/apps' }, { label: appDef?.name || 'App' }];
+      }
     } else if (p.startsWith('/admin/filters')) {
       icon = SlidersHorizontal;
       crumbs = [{ label: 'Storefront Filters' }];
@@ -150,6 +211,8 @@ export default function AdminHeader({
         shipping: 'Shipping & Delivery',
         payments: 'Payments',
         checkout: 'Checkout',
+        tax: 'Tax',
+        locations: 'Locations',
       };
       crumbs = [
         { label: 'Settings', href: '/admin/settings?tab=general' },
@@ -168,7 +231,7 @@ export default function AdminHeader({
 
     const parentHref = crumbs.length > 1 ? crumbs[crumbs.length - 2].href : undefined;
     return { Icon: icon, crumbs, parentHref };
-  }, [pathname, settingsTab]);
+  }, [pathname, settingsTab, appsTab]);
 
   const handleBack = () => {
     if (navInfo.parentHref) {
@@ -245,6 +308,16 @@ export default function AdminHeader({
 
         {/* Right Actions: Profile */}
         <div className="flex items-center gap-2 sm:gap-3">
+          {activeInstalledApp && (
+            <button
+              type="button"
+              onClick={() => setUninstallAppOpen(true)}
+              className="inline-flex items-center px-3 py-1.5 rounded-xl border border-[#ffd8d8] bg-white text-[#d72c0d] hover:bg-[#fff4f4] text-xs font-medium transition-colors cursor-pointer"
+            >
+              Uninstall
+            </button>
+          )}
+
           {/* Staff User Avatar & Menu */}
           <AdminDropdown
             trigger={
@@ -331,6 +404,20 @@ export default function AdminHeader({
         <AdminSearchModal
           isOpen={internalSearchOpen}
           onClose={() => setInternalSearchOpen(false)}
+        />
+      )}
+
+      {activeInstalledApp && (
+        <AdminConfirmDialog
+          isOpen={uninstallAppOpen}
+          title={`Uninstall ${activeInstalledApp.name}`}
+          message={`Are you sure you want to uninstall "${activeInstalledApp.name}"? It will be removed from your Apps sidebar and its storefront functionality will be disabled until reinstalled.`}
+          confirmText="Uninstall"
+          loading={uninstallingApp}
+          onConfirm={handleUninstallApp}
+          onClose={() => {
+            if (!uninstallingApp) setUninstallAppOpen(false);
+          }}
         />
       )}
     </>

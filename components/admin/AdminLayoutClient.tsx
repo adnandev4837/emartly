@@ -26,6 +26,7 @@ interface AdminLayoutClientProps {
   storeName?: string;
   logoUrl?: string;
   orderCount?: number;
+  installedAppSlugs?: string[];
   children: React.ReactNode;
 }
 
@@ -38,6 +39,7 @@ export function AdminLayoutClient({
   storeName,
   logoUrl,
   orderCount,
+  installedAppSlugs = [],
   children,
 }: AdminLayoutClientProps) {
   const pathname = usePathname();
@@ -143,6 +145,7 @@ export function AdminLayoutClient({
           storeName={storeName}
           logoUrl={logoUrl}
           orderCount={orderCount}
+          installedAppSlugs={installedAppSlugs}
           onOpenSearch={() => setSearchOpen(true)}
         />
 
@@ -153,6 +156,7 @@ export function AdminLayoutClient({
             adminEmail={adminEmail}
             adminRole={adminRole}
             storeName={storeName}
+            installedAppSlugs={installedAppSlugs}
             onMobileMenuToggle={() => setMobileSidebarOpen((prev) => !prev)}
             onOpenSearch={() => setSearchOpen(true)}
           />

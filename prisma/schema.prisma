@@ -313,6 +313,7 @@ model ProductVariant {
   optionsJson               String?             // Stored as JSON: {"Size": "Small", "Color": "Black"}
   image                     String?
   inventoryMovements        InventoryMovement[]
+  inventoryLevels           InventoryLevel[]
   cartItems                 CartItem[]
   createdAt                 DateTime            @default(now())
   updatedAt                 DateTime            @updatedAt
@@ -861,20 +862,31 @@ model ThemeSettings {
 // 12. MEDIA & FILES
 // -------------------------------------------------------------
 
-model Media {
+model MediaFolder {
   id        String   @id @default(cuid())
+  name      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  media     Media[]
+}
+
+model Media {
+  id        String       @id @default(cuid())
   fileName  String
   fileUrl   String
-  fileType  String   // "image", "video", "document"
-  fileSize  Int      // in bytes
+  fileType  String       // "image", "video", "document"
+  fileSize  Int          // in bytes
   mimeType  String
   altText   String?
   width     Int?
   height    Int?
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  folderId  String?
+  folder    MediaFolder? @relation(fields: [folderId], references: [id], onDelete: SetNull)
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
 
   @@index([fileType])
+  @@index([folderId])
 }
 
 // -------------------------------------------------------------
@@ -915,6 +927,48 @@ model StoreSettings {
   filterSettings        String?  @default("{\"enableAvailability\":true,\"enablePrice\":true,\"enableVendor\":true,\"enableTags\":true,\"enableSort\":true,\"defaultSort\":\"featured\"}")
   
   updatedAt             DateTime @updatedAt
+}
+
+model TaxRegion {
+  id          String   @id @default(cuid())
+  countryCode String
+  countryName String
+  regionCode  String?
+  taxName     String   @default("Sales Tax")
+  taxRate     Float    @default(0.08)
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([countryCode])
+}
+
+model Location {
+  id              String           @id @default(cuid())
+  name            String
+  address         String?
+  city            String?
+  country         String?
+  isDefault       Boolean          @default(false)
+  isActive        Boolean          @default(true)
+  inventoryLevels InventoryLevel[]
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+}
+
+model InventoryLevel {
+  id          String         @id @default(cuid())
+  variantId   String
+  variant     ProductVariant @relation(fields: [variantId], references: [id], onDelete: Cascade)
+  locationId  String
+  location    Location       @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  available   Int            @default(0)
+  unavailable Int            @default(0)
+  committed   Int            @default(0)
+  updatedAt   DateTime       @updatedAt
+
+  @@unique([variantId, locationId])
+  @@index([locationId])
 }
 
 // -------------------------------------------------------------
@@ -1087,5 +1141,18 @@ model CheckoutCustomization {
   settingsJson        String?
   updatedAt           DateTime @updatedAt
 }
+
+// -------------------------------------------------------------
+// 19. INSTALLED APPS & APP LIBRARY
+// -------------------------------------------------------------
+
+model InstalledApp {
+  id          String   @id @default(cuid())
+  appSlug     String   @unique
+  configJson  String?  @db.Text
+  installedAt DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
 
 

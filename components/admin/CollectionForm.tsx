@@ -2,20 +2,23 @@
 
 import React, { useState, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
-import Link from 'next/link';
+import {
+  Plus,
+  Trash2,
+  Check,
+  Search,
+  ChevronDown,
+  Info,
+  Sparkles,
+  ListChecks,
+} from 'lucide-react';
 import {
   AdminPageHeader,
-  AdminCard,
-  AdminButton,
-  AdminBadge,
-  AdminFormField,
-  AdminInput,
-  AdminTextarea,
-  AdminSelect,
-  ImageUploadField,
   AdminSaveBar,
+  AdminConfirmDialog,
+  ImageUploadField,
+  useAdminToast,
 } from '@/components/admin/ui';
-import { ArrowLeft, Save, Trash2, Check, Plus, Filter, Sparkles, Layers } from 'lucide-react';
 
 interface ConditionRule {
   field: 'title' | 'price' | 'vendor' | 'productType' | 'tag' | 'inventory';
@@ -35,9 +38,20 @@ interface CollectionFormProps {
   }>;
 }
 
-export default function CollectionForm({ initialCollection, allProducts }: CollectionFormProps) {
+const SORT_LABELS: Record<string, string> = {
+  manual: 'Manual / Position',
+  'price-asc': 'Price: Low to High',
+  'price-desc': 'Price: High to Low',
+  'best-selling': 'Best Selling',
+  newest: 'Newest First',
+};
+
+const selectClassName =
+  'w-full appearance-none bg-white border border-[#c9cccf] rounded-xl pl-3.5 pr-9 py-2 text-xs text-[#1a1a1a] cursor-pointer focus:outline-none focus:border-[#1a1a1a] focus:ring-1 focus:ring-[#1a1a1a] transition-colors';
+
+export function CollectionForm({ initialCollection, allProducts }: CollectionFormProps) {
   const router = useRouter();
-  const isEditing = Boolean(initialCollection);
+  const isEditing = !!initialCollection;
 
   const [title, setTitle] = useState(initialCollection?.title || '');
   const [handle, setHandle] = useState(initialCollection?.handle || '');
@@ -45,42 +59,29 @@ export default function CollectionForm({ initialCollection, allProducts }: Colle
   const [image, setImage] = useState(initialCollection?.image || '');
   const [status, setStatus] = useState(initialCollection?.status || 'ACTIVE');
   const [sortOrder, setSortOrder] = useState(initialCollection?.sortOrder || 'manual');
+  const [isAutomated, setIsAutomated] = useState(initialCollection?.isAutomated || false);
 
-  // Collection Type: Manual vs Automated
-  const [isAutomated, setIsAutomated] = useState<boolean>(
-    initialCollection?.isAutomated ?? false
-  );
+  const initialConditions = initialCollection?.conditionsJson
+    ? JSON.parse(initialCollection.conditionsJson)
+    : { matchType: 'all', rules: [{ field: 'price', operator: 'greater_than', value: '0' }] };
 
-  // Automated conditions state
-  let parsedConditions: { matchType: 'all' | 'any'; rules: ConditionRule[] } = {
-    matchType: 'all',
-    rules: [
-      { field: 'price', operator: 'greater_than', value: '100' },
-    ],
-  };
-
-  if (initialCollection?.conditionsJson) {
-    try {
-      parsedConditions = JSON.parse(initialCollection.conditionsJson);
-    } catch (e) {
-      // fallback
-    }
-  }
-
-  const [matchType, setMatchType] = useState<'all' | 'any'>(parsedConditions.matchType || 'all');
+  const [matchType, setMatchType] = useState<'all' | 'any'>(initialConditions.matchType || 'all');
   const [rules, setRules] = useState<ConditionRule[]>(
-    parsedConditions.rules?.length > 0
-      ? parsedConditions.rules
-      : [{ field: 'title', operator: 'contains', value: '' }]
+    initialConditions.rules?.length > 0
+      ? initialConditions.rules
+      : [{ field: 'price', operator: 'greater_than', value: '0' }]
   );
 
-  // Selected product IDs for manual mode
-  const initialProductIds = initialCollection?.products?.map((cp: any) => cp.productId) || [];
-  const [selectedProductIds, setSelectedProductIds] = useState<string[]>(initialProductIds);
+  const [selectedProductIds, setSelectedProductIds] = useState<string[]>(
+    initialCollection?.products?.map((p: any) => p.productId) || []
+  );
 
   const [loading, setLoading] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [error, setError] = useState('');
   const [productSearch, setProductSearch] = useState('');
+  const { showToast } = useAdminToast();
 
   const buildSnapshot = () => ({
     title,
@@ -94,6 +95,7 @@ export default function CollectionForm({ initialCollection, allProducts }: Colle
     rules,
     selectedProductIds,
   });
+
   const [savedSnapshot] = useState(() => buildSnapshot());
   const isDirty = JSON.stringify(buildSnapshot()) !== JSON.stringify(savedSnapshot);
 
@@ -180,6 +182,17 @@ export default function CollectionForm({ initialCollection, allProducts }: Colle
     });
   }, [allProducts, isAutomated, matchType, rules]);
 
+  const filteredManualProducts = useMemo(() => {
+    const q = productSearch.trim().toLowerCase();
+    if (!q) return allProducts;
+    return allProducts.filter(
+      (p) =>
+        p.title.toLowerCase().includes(q) ||
+        (p.vendor || '').toLowerCase().includes(q) ||
+        (p.productType || '').toLowerCase().includes(q)
+    );
+  }, [allProducts, productSearch]);
+
   const addRule = () => {
     setRules([...rules, { field: 'price', operator: 'greater_than', value: '100' }]);
   };
@@ -204,17 +217,21 @@ export default function CollectionForm({ initialCollection, allProducts }: Colle
   };
 
   const saveCollection = async () => {
+    if (!title.trim()) {
+      setError('Collection title is required.');
+      return;
+    }
+
     setLoading(true);
     setError('');
 
-    // Determine final product IDs to associate
     const finalProductIds = isAutomated
       ? matchingAutomatedProducts.map((p) => p.id)
       : selectedProductIds;
 
     const payload = {
-      title,
-      handle: handle || undefined,
+      title: title.trim(),
+      handle: handle.trim() || undefined,
       description,
       image,
       status,
@@ -241,10 +258,12 @@ export default function CollectionForm({ initialCollection, allProducts }: Colle
         throw new Error(err.error || 'Failed to save collection');
       }
 
+      showToast(isEditing ? 'Changes saved' : 'Collection created', 'success');
       router.push('/admin/collections');
       router.refresh();
     } catch (err: any) {
       setError(err.message || 'Error saving collection');
+      showToast(err.message || 'Error saving collection', 'error');
     } finally {
       setLoading(false);
     }
@@ -256,394 +275,467 @@ export default function CollectionForm({ initialCollection, allProducts }: Colle
   };
 
   const handleDelete = async () => {
-    if (!confirm('Are you sure you want to delete this collection?')) return;
-    setLoading(true);
+    if (!initialCollection?.id) return;
+    setDeleting(true);
     try {
-      await fetch(`/api/admin/collections/${initialCollection.id}`, { method: 'DELETE' });
+      const res = await fetch(`/api/admin/collections/${initialCollection.id}`, {
+        method: 'DELETE',
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || 'Failed to delete collection');
+      }
+      setDeleteDialogOpen(false);
+      showToast('Collection deleted', 'delete');
       router.push('/admin/collections');
       router.refresh();
-    } catch (e) {
-      alert('Failed to delete collection');
+    } catch (err: any) {
+      setError(err.message || 'Failed to delete collection');
+      showToast(err.message || 'Failed to delete collection', 'error');
+      setDeleteDialogOpen(false);
     } finally {
-      setLoading(false);
+      setDeleting(false);
     }
   };
 
+  const productCount = isAutomated
+    ? matchingAutomatedProducts.length
+    : selectedProductIds.length;
+
   return (
-    <form onSubmit={handleSubmit} className="space-y-6">
-      <AdminSaveBar
-        isDirty={isDirty}
-        saving={loading}
-        onSave={saveCollection}
-        onDiscard={handleDiscard}
-      />
-      <AdminPageHeader
-        backHref="/admin/collections"
-        backLabel="Collections"
-        title={isEditing ? `Edit: ${initialCollection.title}` : 'Create Collection'}
-        subtitle="Curate products manually or configure automated condition filters."
-        secondaryActions={
-          isEditing ? (
-            <AdminButton
-              type="button"
-              variant="destructive"
-              onClick={handleDelete}
-              disabled={loading}
-              icon={<Trash2 className="w-3.5 h-3.5" />}
-            >
-              Delete
-            </AdminButton>
-          ) : undefined
-        }
-      />
+    <>
+      <form onSubmit={handleSubmit} className="space-y-6">
+        <AdminSaveBar
+          isDirty={isDirty}
+          saving={loading}
+          onSave={saveCollection}
+          onDiscard={handleDiscard}
+        />
 
-      {error && (
-        <div className="p-4 bg-red-50 text-red-700 rounded-lg text-xs border border-red-200">
-          {error}
-        </div>
-      )}
+        <AdminPageHeader
+          title={isEditing ? initialCollection.title : 'Create collection'}
+          subtitle={
+            isEditing
+              ? 'Update collection details, products, or automated rules'
+              : 'Organize products manually or automatically by conditions'
+          }
+        />
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        {/* Main Content Area */}
-        <div className="lg:col-span-8 space-y-6">
-          {/* General Information */}
-          <div className="bg-white p-6 rounded-xl border border-gray-200/80 shadow-sm space-y-4">
-            <div>
-              <label className="block text-xs font-medium text-gray-700 mb-1">Collection Title *</label>
-              <input
-                type="text"
-                required
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                placeholder="e.g. Minimalist Timepieces, Audio, Summer Sale"
-                className="w-full px-3.5 py-2.5 border border-gray-200 rounded-lg text-sm text-gray-900 focus:outline-none focus:ring-1 focus:ring-emerald-600"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-medium text-gray-700 mb-1">Handle</label>
-              <input
-                type="text"
-                value={handle}
-                onChange={(e) => setHandle(e.target.value)}
-                placeholder="auto-generated-from-title"
-                className="w-full px-3.5 py-2 bg-gray-50 border border-gray-200 rounded-lg text-xs text-gray-600 font-mono"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-medium text-gray-700 mb-1">Description (HTML / Rich Text)</label>
-              <textarea
-                rows={4}
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-                placeholder="Editorial intro describing this curated collection..."
-                className="w-full p-3 border border-gray-200 rounded-lg text-xs text-gray-900 focus:outline-none focus:ring-1 focus:ring-emerald-600"
-              />
-            </div>
+        {error && (
+          <div className="bg-[#fff4f4] border border-[#ffd8d8] text-[#d72c0d] px-4 py-3 rounded-xl text-xs font-medium">
+            {error}
           </div>
+        )}
 
-          {/* Collection Type: Manual vs Automated */}
-          <div className="bg-white p-6 rounded-xl border border-gray-200/80 shadow-sm space-y-4">
-            <div>
-              <h2 className="text-sm font-bold text-gray-900">Collection Type</h2>
-              <p className="text-xs text-gray-500 mt-0.5">
-                Choose how products are assigned to this collection.
-              </p>
-            </div>
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          {/* Left Column */}
+          <div className="lg:col-span-8 space-y-5">
+            {/* Collection Details Card */}
+            <div className="bg-white rounded-2xl border border-[#e1e3e5] shadow-2xs p-5 space-y-4">
+              <h2 className="text-sm font-semibold text-[#1a1a1a]">Collection details</h2>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <label
-                className={`p-4 rounded-xl border cursor-pointer transition-all flex flex-col justify-between ${!isAutomated
-                  ? 'border-emerald-600 bg-emerald-50/30 ring-1 ring-emerald-600'
-                  : 'border-gray-200 hover:border-gray-300'
-                  }`}
-              >
-                <div className="flex items-center justify-between mb-2">
-                  <div className="flex items-center gap-2">
-                    <Layers className="w-4 h-4 text-gray-700" />
-                    <span className="text-xs font-bold text-gray-900">Manual</span>
-                  </div>
-                  <input
-                    type="radio"
-                    name="collectionType"
-                    checked={!isAutomated}
-                    onChange={() => setIsAutomated(false)}
-                    className="text-emerald-600 focus:ring-emerald-600"
-                  />
-                </div>
-                <p className="text-[11px] text-gray-500">
-                  Select and arrange products individually by hand.
-                </p>
-              </label>
-
-              <label
-                className={`p-4 rounded-xl border cursor-pointer transition-all flex flex-col justify-between ${isAutomated
-                  ? 'border-emerald-600 bg-emerald-50/30 ring-1 ring-emerald-600'
-                  : 'border-gray-200 hover:border-gray-300'
-                  }`}
-              >
-                <div className="flex items-center justify-between mb-2">
-                  <div className="flex items-center gap-2">
-                    <Filter className="w-4 h-4 text-emerald-600" />
-                    <span className="text-xs font-bold text-gray-900">Automated (Filter Conditions)</span>
-                  </div>
-                  <input
-                    type="radio"
-                    name="collectionType"
-                    checked={isAutomated}
-                    onChange={() => setIsAutomated(true)}
-                    className="text-emerald-600 focus:ring-emerald-600"
-                  />
-                </div>
-                <p className="text-[11px] text-gray-500">
-                  Products matching your conditions will automatically be included.
-                </p>
-              </label>
-            </div>
-
-            {/* AUTOMATED CONDITIONS BUILDER */}
-            {isAutomated ? (
-              <div className="pt-4 border-t border-gray-100 space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div className="flex items-center gap-2 text-xs">
-                    <span className="text-gray-700 font-medium">Products must match:</span>
-                    <label className="inline-flex items-center gap-1.5 cursor-pointer">
-                      <input
-                        type="radio"
-                        name="matchType"
-                        value="all"
-                        checked={matchType === 'all'}
-                        onChange={() => setMatchType('all')}
-                        className="text-emerald-600 focus:ring-emerald-600"
-                      />
-                      <span className="font-semibold text-gray-900">All conditions (AND)</span>
-                    </label>
-                    <label className="inline-flex items-center gap-1.5 cursor-pointer ml-3">
-                      <input
-                        type="radio"
-                        name="matchType"
-                        value="any"
-                        checked={matchType === 'any'}
-                        onChange={() => setMatchType('any')}
-                        className="text-emerald-600 focus:ring-emerald-600"
-                      />
-                      <span className="font-semibold text-gray-900">Any condition (OR)</span>
-                    </label>
-                  </div>
-
-                  <span className="text-xs px-2.5 py-1 bg-emerald-50 text-emerald-800 font-semibold rounded-full border border-emerald-200 flex items-center gap-1">
-                    <Sparkles className="w-3 h-3 text-emerald-600" />
-                    {matchingAutomatedProducts.length} {matchingAutomatedProducts.length === 1 ? 'product' : 'products'} match
-                  </span>
-                </div>
-
-                {/* Condition Rows */}
-                <div className="space-y-3">
-                  {rules.map((rule, idx) => (
-                    <div
-                      key={idx}
-                      className="p-3 bg-gray-50 border border-gray-200 rounded-xl flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 text-xs"
-                    >
-                      {/* Field selector */}
-                      <select
-                        value={rule.field}
-                        onChange={(e) =>
-                          updateRule(idx, {
-                            field: e.target.value as any,
-                            operator: e.target.value === 'price' || e.target.value === 'inventory' ? 'greater_than' : 'contains',
-                          })
-                        }
-                        className="bg-white border border-gray-200 rounded-lg px-3 py-2 font-medium text-gray-900 focus:outline-none focus:ring-1 focus:ring-emerald-600"
-                      >
-                        <option value="title">Product Title</option>
-                        <option value="price">Product Price ($)</option>
-                        <option value="vendor">Vendor / Brand</option>
-                        <option value="productType">Product Type</option>
-                        <option value="tag">Product Tag</option>
-                        <option value="inventory">Inventory Stock</option>
-                      </select>
-
-                      {/* Operator selector */}
-                      <select
-                        value={rule.operator}
-                        onChange={(e) => updateRule(idx, { operator: e.target.value as any })}
-                        className="bg-white border border-gray-200 rounded-lg px-3 py-2 font-medium text-gray-900 focus:outline-none focus:ring-1 focus:ring-emerald-600"
-                      >
-                        {rule.field === 'price' || rule.field === 'inventory' ? (
-                          <>
-                            <option value="greater_than">is greater than</option>
-                            <option value="less_than">is less than</option>
-                            <option value="equals">is equal to</option>
-                          </>
-                        ) : (
-                          <>
-                            <option value="contains">contains</option>
-                            <option value="equals">is equal to</option>
-                            <option value="not_equals">is not equal to</option>
-                            <option value="starts_with">starts with</option>
-                          </>
-                        )}
-                      </select>
-
-                      {/* Value input */}
-                      <input
-                        type={rule.field === 'price' || rule.field === 'inventory' ? 'number' : 'text'}
-                        value={rule.value}
-                        onChange={(e) => updateRule(idx, { value: e.target.value })}
-                        placeholder={
-                          rule.field === 'price'
-                            ? '100'
-                            : rule.field === 'vendor'
-                              ? 'Aura Studio'
-                              : rule.field === 'tag'
-                                ? 'leather'
-                                : 'value...'
-                        }
-                        className="flex-1 bg-white border border-gray-200 rounded-lg px-3 py-2 text-gray-900 focus:outline-none focus:ring-1 focus:ring-emerald-600"
-                      />
-
-                      {/* Delete rule button */}
-                      <button
-                        type="button"
-                        onClick={() => removeRule(idx)}
-                        disabled={rules.length <= 1}
-                        className="p-2 text-gray-400 hover:text-red-600 disabled:opacity-30 disabled:hover:text-gray-400"
-                        title="Remove condition"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    </div>
-                  ))}
-                </div>
-
-                <button
-                  type="button"
-                  onClick={addRule}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 rounded-lg border border-emerald-200 transition-colors"
-                >
-                  <Plus className="w-3.5 h-3.5" /> Add another condition
-                </button>
-
-                {/* Live Match Preview */}
-                <div className="mt-4 p-4 bg-emerald-50/40 border border-emerald-100 rounded-xl space-y-2">
-                  <span className="text-xs font-semibold text-emerald-900">
-                    Live Match Preview ({matchingAutomatedProducts.length} objects):
-                  </span>
-                  {matchingAutomatedProducts.length === 0 ? (
-                    <p className="text-xs text-gray-500 italic">
-                      No products match these conditions yet. Adjust conditions above.
-                    </p>
-                  ) : (
-                    <div className="flex flex-wrap gap-1.5 max-h-32 overflow-y-auto">
-                      {matchingAutomatedProducts.map((p) => {
-                        const price = Math.min(...(p.variants?.map((v) => Number(v.price)) || [0]));
-                        return (
-                          <span
-                            key={p.id}
-                            className="inline-flex items-center gap-1 px-2.5 py-1 bg-white border border-emerald-200 rounded-lg text-xs text-gray-800 shadow-2xs"
-                          >
-                            <span className="font-medium">{p.title}</span>
-                            <span className="text-emerald-700 font-semibold">${price}</span>
-                          </span>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
+              <div className="space-y-1.5">
+                <label className="block text-xs font-medium text-[#1a1a1a]">
+                  Title <span className="text-[#d72c0d]">*</span>
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  placeholder="e.g. Summer Essentials"
+                  className="w-full bg-white border border-[#c9cccf] rounded-xl px-3.5 py-2 text-xs text-[#1a1a1a] placeholder:text-[#8c9196] focus:outline-none focus:border-[#1a1a1a] focus:ring-1 focus:ring-[#1a1a1a] transition-colors"
+                />
               </div>
-            ) : (
-              /* MANUAL PRODUCT SELECTOR */
-              <div className="pt-4 border-t border-gray-100 space-y-3">
-                <div className="flex justify-between items-center pb-2">
-                  <h3 className="text-xs font-semibold uppercase tracking-wider text-gray-900">
-                    Assigned Products ({selectedProductIds.length})
-                  </h3>
+
+              <div className="space-y-1.5">
+                <label className="block text-xs font-medium text-[#1a1a1a]">
+                  URL handle
+                </label>
+                <div className="flex items-center border border-[#c9cccf] rounded-xl overflow-hidden focus-within:border-[#1a1a1a] focus-within:ring-1 focus-within:ring-[#1a1a1a] transition-colors">
+                  <span className="px-3 py-2 bg-[#f6f6f7] border-r border-[#e1e3e5] text-xs text-[#6d7175] select-none shrink-0">
+                    /collections/
+                  </span>
                   <input
                     type="text"
-                    placeholder="Search catalog to assign..."
-                    value={productSearch}
-                    onChange={(e) => setProductSearch(e.target.value)}
-                    className="px-2.5 py-1 text-xs border border-gray-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-emerald-600"
+                    value={handle}
+                    onChange={(e) => setHandle(e.target.value)}
+                    placeholder="auto-generated-from-title"
+                    className="w-full bg-white px-3 py-2 text-xs text-[#1a1a1a] placeholder:text-[#8c9196] focus:outline-none"
                   />
                 </div>
+                <p className="text-[11px] text-[#6d7175]">
+                  Leave blank to automatically generate a handle from the collection title.
+                </p>
+              </div>
 
-                <div className="divide-y divide-gray-100 max-h-60 overflow-y-auto border border-gray-100 rounded-lg">
-                  {allProducts
-                    .filter((p) =>
-                      p.title.toLowerCase().includes(productSearch.toLowerCase())
-                    )
-                    .map((p) => {
-                      const isSelected = selectedProductIds.includes(p.id);
-                      return (
-                        <div
-                          key={p.id}
-                          onClick={() => toggleProduct(p.id)}
-                          className="py-2.5 px-3 flex items-center justify-between hover:bg-gray-50 cursor-pointer text-xs transition-colors"
-                        >
-                          <div>
-                            <span className="font-medium text-gray-900">{p.title}</span>
-                            {p.vendor && <span className="text-gray-400 ml-2">({p.vendor})</span>}
-                          </div>
-                          <div
-                            className={`w-5 h-5 rounded flex items-center justify-center border transition-colors ${isSelected
-                              ? 'bg-emerald-700 border-emerald-700 text-white'
-                              : 'border-gray-300 bg-white'
-                              }`}
-                          >
-                            {isSelected && <Check className="w-3.5 h-3.5" />}
-                          </div>
-                        </div>
-                      );
-                    })}
+              <div className="space-y-1.5">
+                <label className="block text-xs font-medium text-[#1a1a1a]">
+                  Description
+                </label>
+                <textarea
+                  rows={3}
+                  value={description}
+                  onChange={(e) => setDescription(e.target.value)}
+                  placeholder="Describe what customers will find in this collection..."
+                  className="w-full bg-white border border-[#c9cccf] rounded-xl px-3.5 py-2 text-xs text-[#1a1a1a] placeholder:text-[#8c9196] focus:outline-none focus:border-[#1a1a1a] focus:ring-1 focus:ring-[#1a1a1a] transition-colors resize-y"
+                />
+              </div>
+            </div>
+
+            {/* Collection Type & Products Card */}
+            <div className="bg-white rounded-2xl border border-[#e1e3e5] shadow-2xs p-5 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="text-sm font-semibold text-[#1a1a1a]">Collection type</h2>
+                  <p className="text-xs text-[#6d7175] mt-0.5">
+                    Choose whether products are added manually or matched automatically.
+                  </p>
+                </div>
+
+                <div className="inline-flex bg-[#f6f6f7] p-1 rounded-xl border border-[#e1e3e5]">
+                  <button
+                    type="button"
+                    onClick={() => setIsAutomated(false)}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${
+                      !isAutomated
+                        ? 'bg-white text-[#1a1a1a] shadow-2xs'
+                        : 'text-[#6d7175] hover:text-[#1a1a1a]'
+                    }`}
+                  >
+                    <ListChecks className="w-3.5 h-3.5" />
+                    Manual
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setIsAutomated(true)}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${
+                      isAutomated
+                        ? 'bg-white text-[#1a1a1a] shadow-2xs'
+                        : 'text-[#6d7175] hover:text-[#1a1a1a]'
+                    }`}
+                  >
+                    <Sparkles className="w-3.5 h-3.5" />
+                    Automated
+                  </button>
                 </div>
               </div>
-            )}
+
+              {isAutomated ? (
+                <div className="pt-3 border-t border-[#f1f2f3] space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-medium text-[#1a1a1a]">
+                      Products must match:
+                    </span>
+                    <div className="inline-flex items-center gap-4">
+                      <label className="inline-flex items-center gap-2 text-xs text-[#1a1a1a] cursor-pointer">
+                        <input
+                          type="radio"
+                          name="matchType"
+                          checked={matchType === 'all'}
+                          onChange={() => setMatchType('all')}
+                          className="accent-[var(--brand-primary,#1a1a1a)]"
+                        />
+                        All conditions
+                      </label>
+                      <label className="inline-flex items-center gap-2 text-xs text-[#1a1a1a] cursor-pointer">
+                        <input
+                          type="radio"
+                          name="matchType"
+                          checked={matchType === 'any'}
+                          onChange={() => setMatchType('any')}
+                          className="accent-[var(--brand-primary,#1a1a1a)]"
+                        />
+                        Any condition
+                      </label>
+                    </div>
+                  </div>
+
+                  <div className="space-y-2.5">
+                    {rules.map((rule, index) => (
+                      <div
+                        key={index}
+                        className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center"
+                      >
+                        <div className="sm:col-span-4 relative">
+                          <select
+                            value={rule.field}
+                            onChange={(e) =>
+                              updateRule(index, {
+                                field: e.target.value as ConditionRule['field'],
+                              })
+                            }
+                            className={selectClassName}
+                          >
+                            <option value="title">Product title</option>
+                            <option value="price">Product price</option>
+                            <option value="vendor">Product vendor</option>
+                            <option value="productType">Product type</option>
+                            <option value="tag">Product tag</option>
+                            <option value="inventory">Inventory stock</option>
+                          </select>
+                          <ChevronDown className="w-4 h-4 text-[#6d7175] absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                        </div>
+
+                        <div className="sm:col-span-4 relative">
+                          <select
+                            value={rule.operator}
+                            onChange={(e) =>
+                              updateRule(index, {
+                                operator: e.target.value as ConditionRule['operator'],
+                              })
+                            }
+                            className={selectClassName}
+                          >
+                            <option value="equals">is equal to</option>
+                            <option value="not_equals">is not equal to</option>
+                            <option value="contains">contains</option>
+                            <option value="starts_with">starts with</option>
+                            <option value="greater_than">is greater than</option>
+                            <option value="less_than">is less than</option>
+                          </select>
+                          <ChevronDown className="w-4 h-4 text-[#6d7175] absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                        </div>
+
+                        <div className="sm:col-span-3">
+                          <input
+                            type="text"
+                            value={rule.value}
+                            onChange={(e) => updateRule(index, { value: e.target.value })}
+                            placeholder="Value..."
+                            className="w-full bg-white border border-[#c9cccf] rounded-xl px-3 py-2 text-xs text-[#1a1a1a] placeholder:text-[#8c9196] focus:outline-none focus:border-[#1a1a1a] focus:ring-1 focus:ring-[#1a1a1a]"
+                          />
+                        </div>
+
+                        <div className="sm:col-span-1 flex justify-end">
+                          <button
+                            type="button"
+                            onClick={() => removeRule(index)}
+                            disabled={rules.length <= 1}
+                            title="Remove condition"
+                            className="p-2 rounded-lg text-[#6d7175] hover:text-[#d72c0d] hover:bg-[#fff4f4] disabled:opacity-35 disabled:hover:bg-transparent disabled:hover:text-[#6d7175] transition-colors"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={addRule}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-[#c9cccf] bg-white hover:bg-[#f6f6f7] text-xs font-medium text-[#1a1a1a] transition-colors"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    Add another condition
+                  </button>
+
+                  {/* Live Matching Preview */}
+                  <div className="bg-[#f6f6f7] border border-[#e1e3e5] rounded-xl p-3.5 space-y-2">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-semibold text-[#1a1a1a]">
+                        Matching products preview
+                      </span>
+                      <span className="text-[11px] font-medium text-[#6d7175]">
+                        {matchingAutomatedProducts.length}{' '}
+                        {matchingAutomatedProducts.length === 1 ? 'product' : 'products'}
+                      </span>
+                    </div>
+
+                    {matchingAutomatedProducts.length === 0 ? (
+                      <p className="text-xs text-[#6d7175]">
+                        No products currently match these conditions.
+                      </p>
+                    ) : (
+                      <div className="flex flex-wrap gap-1.5 max-h-36 overflow-y-auto pt-1">
+                        {matchingAutomatedProducts.map((p) => {
+                          const price = Math.min(
+                            ...(p.variants?.map((v) => Number(v.price)) || [0])
+                          );
+                          return (
+                            <span
+                              key={p.id}
+                              className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-white border border-[#e1e3e5] rounded-lg text-xs text-[#1a1a1a]"
+                            >
+                              <span className="font-medium">{p.title}</span>
+                              <span className="text-[#6d7175]">${price}</span>
+                            </span>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              ) : (
+                <div className="pt-3 border-t border-[#f1f2f3] space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-medium text-[#1a1a1a]">
+                      Products ({selectedProductIds.length} selected)
+                    </span>
+                    <div className="relative w-full sm:w-64">
+                      <Search className="w-3.5 h-3.5 text-[#8c9196] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <input
+                        type="text"
+                        placeholder="Search products..."
+                        value={productSearch}
+                        onChange={(e) => setProductSearch(e.target.value)}
+                        className="w-full bg-white border border-[#c9cccf] rounded-xl pl-8 pr-3 py-1.5 text-xs text-[#1a1a1a] placeholder:text-[#8c9196] focus:outline-none focus:border-[#1a1a1a] focus:ring-1 focus:ring-[#1a1a1a]"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="divide-y divide-[#f1f2f3] max-h-64 overflow-y-auto border border-[#e1e3e5] rounded-xl">
+                    {filteredManualProducts.length === 0 ? (
+                      <div className="py-8 text-center text-xs text-[#6d7175]">
+                        No products found matching your search.
+                      </div>
+                    ) : (
+                      filteredManualProducts.map((p) => {
+                        const isSelected = selectedProductIds.includes(p.id);
+                        return (
+                          <button
+                            key={p.id}
+                            type="button"
+                            onClick={() => toggleProduct(p.id)}
+                            className="w-full py-2.5 px-3.5 flex items-center justify-between hover:bg-[#f9fafb] text-left text-xs transition-colors"
+                          >
+                            <div className="min-w-0 pr-3">
+                              <span className="font-medium text-[#1a1a1a]">{p.title}</span>
+                              {p.vendor && (
+                                <span className="text-[#6d7175] ml-2">({p.vendor})</span>
+                              )}
+                            </div>
+                            <span
+                              className={`w-4 h-4 rounded-[4px] flex items-center justify-center border shrink-0 transition-colors ${
+                                isSelected
+                                  ? 'border-transparent text-white'
+                                  : 'border-[#c9cccf] bg-white'
+                              }`}
+                              style={
+                                isSelected
+                                  ? { backgroundColor: 'var(--brand-primary, #1a1a1a)' }
+                                  : undefined
+                              }
+                            >
+                              {isSelected && <Check className="w-3 h-3 stroke-[2.5]" />}
+                            </span>
+                          </button>
+                        );
+                      })
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Collection Image Card */}
+            <div className="bg-white rounded-2xl border border-[#e1e3e5] shadow-2xs p-5">
+              <ImageUploadField
+                label="Collection image"
+                value={image}
+                onChange={(url) => setImage(url)}
+                aspectRatio="collection-banner"
+                hideUrlToggle
+                requiredDimensions={{ width: 1920, height: 600 }}
+                helpText="Upload a 1920×600px banner image for this collection."
+              />
+            </div>
+          </div>
+
+          {/* Right Sticky Sidebar */}
+          <div className="lg:col-span-4 lg:sticky lg:top-6 space-y-4">
+            {/* Status Card */}
+            <div className="bg-white rounded-2xl border border-[#e1e3e5] shadow-2xs p-5 space-y-3">
+              <div className="flex items-center gap-1.5">
+                <h2 className="text-sm font-semibold text-[#1a1a1a]">Status</h2>
+                <div className="relative group inline-flex items-center">
+                  <Info className="w-3.5 h-3.5 text-[#8c9196] hover:text-[#1a1a1a] cursor-help transition-colors" />
+                  <div className="pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity absolute left-0 bottom-full mb-2 w-56 px-3 py-2 bg-[#1a1a1a] text-white text-[11px] leading-relaxed font-medium rounded-lg shadow-lg z-50 border border-white/10">
+                    {status === 'ACTIVE'
+                      ? 'Active collections are visible on your storefront.'
+                      : 'Draft collections are hidden from your storefront.'}
+                  </div>
+                </div>
+              </div>
+
+              <div className="relative">
+                <select
+                  value={status}
+                  onChange={(e) => setStatus(e.target.value)}
+                  className={selectClassName}
+                >
+                  <option value="ACTIVE">Active</option>
+                  <option value="DRAFT">Draft</option>
+                </select>
+                <ChevronDown className="w-4 h-4 text-[#6d7175] absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              </div>
+            </div>
+
+            {/* Sort Order Card */}
+            <div className="bg-white rounded-2xl border border-[#e1e3e5] shadow-2xs p-5 space-y-3">
+              <h2 className="text-sm font-semibold text-[#1a1a1a]">Product sort order</h2>
+              <div className="relative">
+                <select
+                  value={sortOrder}
+                  onChange={(e) => setSortOrder(e.target.value)}
+                  className={selectClassName}
+                >
+                  <option value="manual">Manual / Position</option>
+                  <option value="price-asc">Price: Low to High</option>
+                  <option value="price-desc">Price: High to Low</option>
+                  <option value="best-selling">Best Selling</option>
+                  <option value="newest">Newest First</option>
+                </select>
+                <ChevronDown className="w-4 h-4 text-[#6d7175] absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              </div>
+            </div>
+
+            {/* Summary Card */}
+            <div className="bg-white rounded-2xl border border-[#e1e3e5] shadow-2xs p-5 space-y-3">
+              <h2 className="text-sm font-semibold text-[#1a1a1a]">Summary</h2>
+
+              <div className="text-xs font-medium text-[#1a1a1a] truncate">
+                {title.trim() || 'Untitled collection'}
+              </div>
+
+              <ul className="space-y-1.5 text-xs text-[#6d7175] list-disc pl-4">
+                <li>Type: {isAutomated ? 'Automated' : 'Manual'}</li>
+                <li>
+                  {productCount} {productCount === 1 ? 'product' : 'products'}
+                </li>
+                <li>Sort: {SORT_LABELS[sortOrder] || sortOrder}</li>
+                <li>Status: {status === 'ACTIVE' ? 'Active' : 'Draft'}</li>
+              </ul>
+
+              {isEditing && initialCollection?.handle !== 'uncategorized' && (
+                <div className="pt-3 border-t border-[#f1f2f3]">
+                  <button
+                    type="button"
+                    onClick={() => setDeleteDialogOpen(true)}
+                    className="w-full py-2 px-3 rounded-xl border border-[#ffd8d8] text-[#d72c0d] hover:bg-[#fff4f4] text-xs font-medium transition-colors inline-flex items-center justify-center gap-1.5"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    Delete collection
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
         </div>
+      </form>
 
-        {/* Right Sidebar Options */}
-        <div className="lg:col-span-4 space-y-6">
-          <div className="bg-white p-5 rounded-xl border border-gray-200/80 shadow-sm space-y-4">
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-gray-900">Status</h3>
-            <select
-              value={status}
-              onChange={(e) => setStatus(e.target.value)}
-              className="w-full bg-gray-50 border border-gray-200 rounded-lg px-3 py-2 text-xs font-medium text-gray-900"
-            >
-              <option value="ACTIVE">Active</option>
-              <option value="DRAFT">Draft</option>
-            </select>
-          </div>
-
-          <div className="bg-white p-5 rounded-xl border border-gray-200/80 shadow-sm space-y-4">
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-gray-900">
-              Default Product Sort Order
-            </h3>
-            <select
-              value={sortOrder}
-              onChange={(e) => setSortOrder(e.target.value)}
-              className="w-full bg-gray-50 border border-gray-200 rounded-lg px-3 py-2 text-xs font-medium text-gray-900"
-            >
-              <option value="manual">Manual / Position</option>
-              <option value="price-asc">Price: Low to High</option>
-              <option value="price-desc">Price: High to Low</option>
-              <option value="best-selling">Best Selling</option>
-              <option value="newest">Newest First</option>
-            </select>
-          </div>
-
-          <div className="bg-white p-5 rounded-xl border border-gray-200/80 shadow-sm space-y-2">
-            <ImageUploadField
-              label="Collection Feature Image"
-              value={image}
-              onChange={(url) => setImage(url)}
-              aspectRatio="video"
-              helpText="Upload a feature image or banner for this collection."
-            />
-          </div>
-        </div>
-      </div>
-    </form>
+      <AdminConfirmDialog
+        isOpen={deleteDialogOpen}
+        title="Delete collection"
+        message={`Are you sure you want to delete "${initialCollection?.title || 'this collection'}"? Products in this collection will not be deleted.`}
+        confirmText="Delete collection"
+        loading={deleting}
+        onConfirm={handleDelete}
+        onClose={() => setDeleteDialogOpen(false)}
+      />
+    </>
   );
 }
+
+export default CollectionForm;

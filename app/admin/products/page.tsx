@@ -3,7 +3,6 @@ import { redirect } from 'next/navigation';
 import { getAdminSession } from '@/lib/auth/session';
 import prisma from '@/lib/database/prisma';
 import { productService } from '@/services/productService';
-import { AdminPageHeader, AdminBadge } from '@/components/admin/ui';
 import ProductsTableClient from '@/components/admin/ProductsTableClient';
 
 export const revalidate = 0;
@@ -66,29 +65,15 @@ export default async function AdminProductsPage(props: AdminProductsPageProps) {
   ) as string[];
 
   return (
-    <div className="space-y-6">
-      {/* Page Header */}
-      <AdminPageHeader
-        title="Products"
-        subtitle="Manage product catalog, inventory levels, variant pricing, and collections."
-        badge={
-          <AdminBadge tone="neutral" size="sm">
-            {result.total} items
-          </AdminBadge>
-        }
-      />
-
-      {/* Main Interactive Table & Filter System */}
-      <ProductsTableClient
-        initialProducts={result.products}
-        total={result.total}
-        page={result.page}
-        limit={result.limit}
-        categories={categories}
-        collections={collections}
-        vendors={vendors}
-        productTypes={productTypes}
-      />
-    </div>
+    <ProductsTableClient
+      initialProducts={result.products}
+      total={result.total}
+      page={result.page}
+      limit={result.limit}
+      categories={categories}
+      collections={collections}
+      vendors={vendors}
+      productTypes={productTypes}
+    />
   );
 }

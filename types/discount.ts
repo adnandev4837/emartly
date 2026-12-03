@@ -95,6 +95,7 @@ export interface LineItemInput {
   productTags?: string[];
   image?: string | null;
   sku?: string | null;
+  taxable?: boolean;
 }
 
 export interface CustomerContext {

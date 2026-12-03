@@ -6,6 +6,9 @@ import AnnouncementBar from '@/components/storefront/AnnouncementBar';
 import StorefrontHeader from '@/components/storefront/StorefrontHeader';
 import StorefrontFooter from '@/components/storefront/StorefrontFooter';
 import CartDrawer from '@/components/storefront/CartDrawer';
+import WhatsAppFloatingButton from '@/components/storefront/WhatsAppFloatingButton';
+import prisma from '@/lib/database/prisma';
+import { parseWhatsAppConfig } from '@/apps/whatsapp-chat/types';
 
 export const revalidate = 0; // Ensure fresh theme updates reflect immediately
 
@@ -14,12 +17,17 @@ export default async function StorefrontLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const [themeData, storeSettings, mainMenu, footerMenu] = await Promise.all([
+  const [themeData, storeSettings, mainMenu, footerMenu, whatsappApp] = await Promise.all([
     themeService.getParsedThemeData(),
     settingsService.getStoreSettings(),
     settingsService.getMenuByHandle('main-menu'),
     settingsService.getMenuByHandle('footer-menu'),
+    prisma.installedApp
+      .findUnique({ where: { appSlug: 'whatsapp-chat' }, select: { configJson: true } })
+      .catch(() => null),
   ]);
+
+  const whatsappConfig = whatsappApp ? parseWhatsAppConfig(whatsappApp.configJson) : null;
 
   const { settings } = themeData;
 
@@ -62,6 +70,9 @@ export default async function StorefrontLayout({
 
         {/* Cart Drawer */}
         <CartDrawer />
+
+        {/* WhatsApp Floating Chat Button (only when whatsapp-chat app is installed) */}
+        {whatsappConfig && <WhatsAppFloatingButton config={whatsappConfig} />}
 
         {/* Dynamic Footer */}
         <StorefrontFooter

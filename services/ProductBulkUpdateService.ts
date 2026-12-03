@@ -1,5 +1,6 @@
 import prisma from '@/lib/database/prisma';
 import { BulkProductActionInput, BulkVariantUpdateItem } from '@/types/product';
+import { ensureUncategorizedCollection } from '@/services/collectionService';
 
 export class ProductBulkUpdateService {
   /**
@@ -228,6 +229,18 @@ export class ProductBulkUpdateService {
 
           let added = 0;
           await prisma.$transaction(async (tx) => {
+            const uncategorized = await ensureUncategorizedCollection(tx);
+            const hasRealCollection = collectionIds.some((cid) => cid !== uncategorized.id);
+
+            if (hasRealCollection) {
+              await tx.collectionProduct.deleteMany({
+                where: {
+                  productId: { in: productIds },
+                  collectionId: uncategorized.id,
+                },
+              });
+            }
+
             for (const productId of productIds) {
               for (const collectionId of collectionIds) {
                 const existing = await tx.collectionProduct.findUnique({
@@ -264,6 +277,26 @@ export class ProductBulkUpdateService {
               collectionId: { in: collectionIds },
             },
           });
+
+          // Ensure any products now without collections are moved to Uncategorized
+          const orphaned = await prisma.product.findMany({
+            where: {
+              id: { in: productIds },
+              collectionProducts: { none: {} },
+            },
+            select: { id: true },
+          });
+
+          if (orphaned.length > 0) {
+            const uncategorized = await ensureUncategorizedCollection(prisma);
+            await prisma.collectionProduct.createMany({
+              data: orphaned.map((p) => ({
+                collectionId: uncategorized.id,
+                productId: p.id,
+              })),
+              skipDuplicates: true,
+            });
+          }
 
           return {
             success: true,

@@ -4,7 +4,7 @@ import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { ArrowLeft, ChevronDown } from 'lucide-react';
-import { AdminSaveBar, AdminConfirmDialog } from '@/components/admin/ui';
+import { AdminSaveBar, AdminConfirmDialog, useAdminToast } from '@/components/admin/ui';
 import { getPageStarterTemplates } from '@/lib/legal-templates';
 
 interface PageFormProps {
@@ -19,6 +19,7 @@ export default function PageForm({
   storeEmail = 'support@example.com',
 }: PageFormProps) {
   const router = useRouter();
+  const { showToast } = useAdminToast();
   const isEditing = Boolean(initialPage);
   const starterTemplates = getPageStarterTemplates(storeName, storeEmail);
 
@@ -86,10 +87,12 @@ export default function PageForm({
         throw new Error(err.error || 'Failed to save page');
       }
 
-      router.push('/admin/content');
+      showToast(isEditing ? 'Changes saved' : 'Page created', 'success');
+      router.push('/admin/pages');
       router.refresh();
     } catch (err: any) {
       setError(err.message || 'Error saving page');
+      showToast(err.message || 'Error saving page', 'error');
     } finally {
       setLoading(false);
     }
@@ -105,11 +108,13 @@ export default function PageForm({
     try {
       await fetch(`/api/admin/pages/${initialPage.id}`, { method: 'DELETE' });
       setDeleteDialogOpen(false);
-      router.push('/admin/content');
+      showToast('Page deleted', 'delete');
+      router.push('/admin/pages');
       router.refresh();
     } catch (e) {
       setDeleteDialogOpen(false);
       setError('Failed to delete page');
+      showToast('Failed to delete page', 'error');
     } finally {
       setLoading(false);
     }
@@ -126,7 +131,7 @@ export default function PageForm({
       <div className="flex items-center justify-between pb-4 border-b border-gray-200">
         <div className="flex items-center gap-3">
           <Link
-            href="/admin/content"
+            href="/admin/pages"
             className="p-2 text-gray-500 hover:text-gray-900 rounded-lg hover:bg-gray-100 transition-colors"
           >
             <ArrowLeft className="w-5 h-5" />
@@ -176,6 +181,12 @@ export default function PageForm({
                       setHandle(tpl.handle);
                       setTemplate(tpl.template);
                       setContent(tpl.content);
+                      setSeoTitle(`${tpl.title} | ${storeName}`);
+                      const plainText = tpl.content
+                        .replace(/<[^>]*>?/gm, ' ')
+                        .replace(/\s+/g, ' ')
+                        .trim();
+                      setSeoDescription(plainText.slice(0, 155));
                     }}
                     className="px-3 py-1.5 rounded-lg border border-[#e1e3e5] bg-[#fafbfb] hover:bg-[#f1f2f4] text-xs font-medium text-[#202223] transition-colors cursor-pointer"
                   >
@@ -256,6 +267,67 @@ export default function PageForm({
                 <option value="policy">Legal Policy</option>
               </select>
               <ChevronDown className="w-4 h-4 text-gray-400 pointer-events-none absolute right-3 top-1/2 -translate-y-1/2" />
+            </div>
+          </div>
+
+          {/* Search Engine Listing (SEO) */}
+          <div className="bg-white p-5 rounded-xl border border-[#e1e3e5] shadow-2xs space-y-4">
+            <div>
+              <h3 className="text-xs font-semibold text-gray-900">Search engine listing</h3>
+              <p className="text-[11px] text-[#6d7175] mt-0.5">
+                Customize how this page appears in search results.
+              </p>
+            </div>
+
+            {/* Live Search Preview */}
+            <div className="p-3 bg-[#f8f9fa] border border-[#dadce0] rounded-lg space-y-0.5">
+              <p className="text-[11px] text-[#202124] truncate">
+                https://yourstore.com › pages › {handle || 'page-handle'}
+              </p>
+              <p className="text-xs font-medium text-[#1a0dab] truncate">
+                {seoTitle || title || 'Page Title'}
+              </p>
+              <p className="text-[11px] text-[#4d5156] line-clamp-2">
+                {seoDescription ||
+                  content?.replace(/<[^>]*>?/gm, ' ').replace(/\s+/g, ' ').trim().slice(0, 160) ||
+                  'Page description will appear here...'}
+              </p>
+            </div>
+
+            <div>
+              <div className="flex items-center justify-between mb-1">
+                <label className="block text-xs font-medium text-gray-700">SEO title</label>
+                <span className="text-[11px] text-[#6d7175] tabular-nums">
+                  {seoTitle.length}/70
+                </span>
+              </div>
+              <input
+                type="text"
+                maxLength={70}
+                value={seoTitle}
+                onChange={(e) => setSeoTitle(e.target.value)}
+                placeholder={title ? `${title} | ${storeName}` : 'Page SEO title'}
+                className="w-full px-3 py-2 border border-gray-200 rounded-lg text-xs text-gray-900 focus:outline-none focus:ring-1 focus:ring-[var(--brand-secondary,#0284c7)] focus:border-[var(--brand-secondary,#0284c7)]"
+              />
+            </div>
+
+            <div>
+              <div className="flex items-center justify-between mb-1">
+                <label className="block text-xs font-medium text-gray-700">
+                  SEO description
+                </label>
+                <span className="text-[11px] text-[#6d7175] tabular-nums">
+                  {seoDescription.length}/160
+                </span>
+              </div>
+              <textarea
+                rows={3}
+                maxLength={160}
+                value={seoDescription}
+                onChange={(e) => setSeoDescription(e.target.value)}
+                placeholder="Concise summary for search engines..."
+                className="w-full px-3 py-2 border border-gray-200 rounded-lg text-xs text-gray-900 focus:outline-none focus:ring-1 focus:ring-[var(--brand-secondary,#0284c7)] focus:border-[var(--brand-secondary,#0284c7)]"
+              />
             </div>
           </div>
         </div>

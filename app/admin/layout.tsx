@@ -36,9 +36,10 @@ export default async function AdminLayout({
     return <>{children}</>;
   }
 
-  const [storeSettings, orderCount] = await Promise.all([
+  const [storeSettings, orderCount, installedApps] = await Promise.all([
     prisma.storeSettings.findFirst({ select: { storeName: true, logoUrl: true } }).catch(() => null),
     prisma.order.count().catch(() => 0),
+    prisma.installedApp.findMany({ select: { appSlug: true }, orderBy: { installedAt: 'asc' } }).catch(() => []),
   ]);
 
   return (
@@ -51,6 +52,7 @@ export default async function AdminLayout({
       storeName={storeSettings?.storeName || undefined}
       logoUrl={storeSettings?.logoUrl || undefined}
       orderCount={orderCount}
+      installedAppSlugs={installedApps.map((a) => a.appSlug)}
     >
       {children}
     </AdminLayoutClient>

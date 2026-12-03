@@ -55,6 +55,7 @@ export const CheckoutPricingService = {
         productTags: tags,
         image: item.image || item.variant?.image || product?.featuredImage,
         sku: item.sku || item.variant?.sku,
+        taxable: item.variant?.taxable ?? product?.taxable ?? true,
       };
     });
   },
@@ -197,14 +198,64 @@ export const CheckoutPricingService = {
       ? Number(safeContext.paymentMethod.extraFee)
       : 0;
 
-    // 7. Taxes
-    const taxRate = storeSettings?.taxRate ?? 0.08;
-    const taxableSubtotal = Math.max(0, subtotal - totalDiscountAmount);
+    // 7. Taxes (only applied when an active TaxRegion matches at checkout)
+    let taxRate = 0;
+    const activeTaxRegions = await prisma.taxRegion.findMany({
+      where: { isActive: true },
+    });
+
+    if (activeTaxRegions.length > 0) {
+      const addrCountryCode = (safeContext.shippingAddress?.countryCode || '').trim().toUpperCase();
+      const addrCountryName = (safeContext.shippingAddress?.countryName || '').trim().toLowerCase();
+      const addrState = (safeContext.shippingAddress?.state || '').trim().toUpperCase();
+
+      const matchesCountry = (r: { countryCode: string; countryName: string }) => {
+        const rc = r.countryCode.trim().toUpperCase();
+        const rn = r.countryName.trim().toLowerCase();
+        return (
+          (addrCountryCode && (rc === addrCountryCode || rn === addrCountryCode.toLowerCase())) ||
+          (addrCountryName && (rn === addrCountryName || rc.toLowerCase() === addrCountryName))
+        );
+      };
+
+      const exactRegionMatch =
+        addrState
+          ? activeTaxRegions.find(
+              (r) =>
+                matchesCountry(r) &&
+                r.regionCode &&
+                r.regionCode.trim().toUpperCase() === addrState
+            )
+          : undefined;
+
+      const countryMatch = activeTaxRegions.find(
+        (r) => matchesCountry(r) && !r.regionCode
+      );
+
+      const wildcardMatch = activeTaxRegions.find((r) => r.countryCode.trim() === '*');
+
+      const resolvedRegion = exactRegionMatch || countryMatch || wildcardMatch;
+      if (resolvedRegion) {
+        taxRate = resolvedRegion.taxRate;
+      }
+    }
+
+    const afterDiscountSubtotal = Math.max(0, subtotal - totalDiscountAmount);
+    const rawTaxableSubtotal = safeContext.items.reduce((sum, item) => {
+      if (item.taxable === false) return sum;
+      const itemTotal = lineItemDiscounts[item.variantId]?.finalLineTotal ?? item.lineTotal;
+      return sum + itemTotal;
+    }, 0);
+    const taxableShare = subtotal > 0 ? rawTaxableSubtotal / subtotal : 0;
+    const taxableSubtotal = Math.max(
+      0,
+      rawTaxableSubtotal - totalOrderLevelDiscountAmount * taxableShare
+    );
     const taxAmount = Number((taxableSubtotal * taxRate).toFixed(2));
 
     // 8. Total Price
     const totalPrice = Number(
-      (taxableSubtotal + finalShippingFee + paymentExtraFee + taxAmount).toFixed(2)
+      (afterDiscountSubtotal + finalShippingFee + paymentExtraFee + taxAmount).toFixed(2)
     );
 
     return {

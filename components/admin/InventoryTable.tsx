@@ -2,44 +2,84 @@
 
 import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Plus, Minus, Check, AlertCircle, Search } from 'lucide-react';
-import { AdminCard, AdminBadge, AdminButton, AdminInput } from './ui';
+import { Plus, Minus, Check, Search, MapPin, ChevronDown } from 'lucide-react';
+import { AdminCard, AdminBadge } from './ui';
+
+interface InventoryLevelItem {
+  locationId: string;
+  available: number;
+  unavailable?: number;
+  committed?: number;
+}
 
 interface VariantItem {
   id: string;
   title: string;
   sku: string | null;
   inventoryQuantity: number;
+  inventoryLevels?: InventoryLevelItem[];
   product: {
     id: string;
     title: string;
   };
 }
 
-interface InventoryTableProps {
-  initialVariants: VariantItem[];
+interface LocationOption {
+  id: string;
+  name: string;
+  isDefault: boolean;
 }
 
-export default function InventoryTable({ initialVariants }: InventoryTableProps) {
+interface InventoryTableProps {
+  initialVariants: VariantItem[];
+  locations?: LocationOption[];
+}
+
+export default function InventoryTable({
+  initialVariants,
+  locations = [],
+}: InventoryTableProps) {
   const router = useRouter();
   const [variants, setVariants] = useState(initialVariants);
+  const [selectedLocationId, setSelectedLocationId] = useState<string>(
+    locations.find((l) => l.isDefault)?.id || locations[0]?.id || 'ALL'
+  );
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editValue, setEditValue] = useState<number>(0);
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(false);
 
+  const getDisplayQty = (v: VariantItem) => {
+    if (selectedLocationId === 'ALL' || !v.inventoryLevels?.length) {
+      return v.inventoryQuantity;
+    }
+    const lv = v.inventoryLevels.find((l) => l.locationId === selectedLocationId);
+    return lv ? lv.available : 0;
+  };
+
   const handleAdjust = async (variantId: string, change: number) => {
     setLoading(true);
     try {
+      const targetLocId =
+        selectedLocationId !== 'ALL'
+          ? selectedLocationId
+          : locations.find((l) => l.isDefault)?.id || locations[0]?.id;
       const res = await fetch('/api/admin/inventory', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ variantId, change }),
+        body: JSON.stringify({ variantId, locationId: targetLocId, change }),
       });
       if (res.ok) {
+        const data = await res.json();
         setVariants((prev) =>
           prev.map((v) =>
-            v.id === variantId ? { ...v, inventoryQuantity: v.inventoryQuantity + change } : v
+            v.id === variantId
+              ? {
+                  ...v,
+                  inventoryQuantity: data.variant?.inventoryQuantity ?? v.inventoryQuantity + change,
+                  inventoryLevels: data.variant?.inventoryLevels ?? v.inventoryLevels,
+                }
+              : v
           )
         );
         router.refresh();
@@ -52,14 +92,27 @@ export default function InventoryTable({ initialVariants }: InventoryTableProps)
   const handleSetStock = async (variantId: string) => {
     setLoading(true);
     try {
+      const targetLocId =
+        selectedLocationId !== 'ALL'
+          ? selectedLocationId
+          : locations.find((l) => l.isDefault)?.id || locations[0]?.id;
       const res = await fetch('/api/admin/inventory', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ variantId, newQuantity: editValue }),
+        body: JSON.stringify({ variantId, locationId: targetLocId, newQuantity: editValue }),
       });
       if (res.ok) {
+        const data = await res.json();
         setVariants((prev) =>
-          prev.map((v) => (v.id === variantId ? { ...v, inventoryQuantity: editValue } : v))
+          prev.map((v) =>
+            v.id === variantId
+              ? {
+                  ...v,
+                  inventoryQuantity: data.variant?.inventoryQuantity ?? editValue,
+                  inventoryLevels: data.variant?.inventoryLevels ?? v.inventoryLevels,
+                }
+              : v
+          )
         );
         setEditingId(null);
         router.refresh();
@@ -78,8 +131,8 @@ export default function InventoryTable({ initialVariants }: InventoryTableProps)
 
   return (
     <AdminCard padding="none">
-      {/* Search Bar */}
-      <div className="p-3 sm:p-4 border-b border-[#e1e3e5]">
+      {/* Search Bar & Location Selector */}
+      <div className="p-3 sm:p-4 border-b border-[#e1e3e5] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="relative w-full max-w-sm">
           <Search className="w-4 h-4 text-neutral-400 absolute left-3 top-1/2 -translate-y-1/2" />
           <input
@@ -90,6 +143,25 @@ export default function InventoryTable({ initialVariants }: InventoryTableProps)
             className="w-full pl-9 pr-4 py-1.5 bg-[#f6f6f7] hover:bg-[#edeef0] focus:bg-white border border-transparent focus:border-neutral-300 rounded-lg text-xs text-[#202223] focus:outline-none transition-colors"
           />
         </div>
+
+        {locations.length > 0 && (
+          <div className="relative shrink-0">
+            <MapPin className="w-3.5 h-3.5 text-[#6d7175] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <select
+              value={selectedLocationId}
+              onChange={(e) => setSelectedLocationId(e.target.value)}
+              className="appearance-none bg-white border border-[#c9cccf] rounded-lg pl-8 pr-8 py-1.5 text-xs font-medium text-[#202223] focus:outline-none focus:border-[#1a1a1a] cursor-pointer"
+            >
+              <option value="ALL">All locations</option>
+              {locations.map((loc) => (
+                <option key={loc.id} value={loc.id}>
+                  {loc.name}
+                </option>
+              ))}
+            </select>
+            <ChevronDown className="w-3.5 h-3.5 text-[#6d7175] absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+          </div>
+        )}
       </div>
 
       <div className="overflow-x-auto">
@@ -116,8 +188,9 @@ export default function InventoryTable({ initialVariants }: InventoryTableProps)
               </tr>
             ) : (
               filteredVariants.map((v) => {
-                const isLow = v.inventoryQuantity <= 5 && v.inventoryQuantity > 0;
-                const isOut = v.inventoryQuantity <= 0;
+                const displayQty = getDisplayQty(v);
+                const isLow = displayQty <= 5 && displayQty > 0;
+                const isOut = displayQty <= 0;
 
                 return (
                   <tr key={v.id} className="hover:bg-[#f6f6f7]/80 transition-colors">
@@ -133,7 +206,7 @@ export default function InventoryTable({ initialVariants }: InventoryTableProps)
                         </AdminBadge>
                       ) : isLow ? (
                         <AdminBadge tone="attention" size="sm">
-                          Low stock ({v.inventoryQuantity})
+                          Low stock ({displayQty})
                         </AdminBadge>
                       ) : (
                         <AdminBadge tone="success" size="sm">
@@ -185,12 +258,12 @@ export default function InventoryTable({ initialVariants }: InventoryTableProps)
                         <span
                           onClick={() => {
                             setEditingId(v.id);
-                            setEditValue(v.inventoryQuantity);
+                            setEditValue(displayQty);
                           }}
                           className="font-bold text-[#202223] cursor-pointer hover:underline text-sm"
                           title="Click to edit stock directly"
                         >
-                          {v.inventoryQuantity}
+                          {displayQty}
                         </span>
                       )}
                     </td>

@@ -2,12 +2,14 @@
 
 import React, { useState, useEffect } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { Store, ShieldCheck, Truck, CreditCard, ShoppingBag } from 'lucide-react';
+import { Store, ShieldCheck, Truck, CreditCard, ShoppingBag, Percent, MapPin } from 'lucide-react';
 import StoreSettingsForm from './StoreSettingsForm';
 import StaffAndRolesManager, { StaffUserItem, RoleItem } from './StaffAndRolesManager';
 import ShippingManager from './ShippingManager';
 import PaymentMethodsManager from './PaymentMethodsManager';
 import CheckoutSettingsManager from './CheckoutSettingsManager';
+import TaxManager, { TaxRegionItem } from './TaxManager';
+import LocationsManager, { LocationItem } from './LocationsManager';
 import { AdminPageHeader } from './ui';
 
 export interface AdminSettingsTabsProps {
@@ -23,9 +25,11 @@ export interface AdminSettingsTabsProps {
   initialPaymentMethods: any[];
   canViewCheckout?: boolean;
   initialCheckoutSettings?: any;
+  initialTaxRegions?: TaxRegionItem[];
+  initialLocations?: LocationItem[];
 }
 
-export type SettingsTabKey = 'general' | 'staff' | 'shipping' | 'payments' | 'checkout';
+export type SettingsTabKey = 'general' | 'staff' | 'shipping' | 'payments' | 'checkout' | 'tax' | 'locations';
 
 export default function AdminSettingsTabs({
   initialSettings,
@@ -40,6 +44,8 @@ export default function AdminSettingsTabs({
   initialPaymentMethods,
   canViewCheckout = false,
   initialCheckoutSettings = null,
+  initialTaxRegions = [],
+  initialLocations = [],
 }: AdminSettingsTabsProps) {
   const searchParams = useSearchParams();
 
@@ -48,6 +54,8 @@ export default function AdminSettingsTabs({
     if (param === 'shipping' && canViewShipping) return 'shipping';
     if (param === 'payments' && canViewPayments) return 'payments';
     if (param === 'checkout' && canViewCheckout && initialCheckoutSettings) return 'checkout';
+    if (param === 'tax') return 'tax';
+    if (param === 'locations') return 'locations';
     return 'general';
   };
 
@@ -114,6 +122,22 @@ export default function AdminSettingsTabs({
         'Customize your checkout appearance, logo, brand colors, mandatory customer fields, and store policy terms.',
       icon: ShoppingBag,
       visible: Boolean(canViewCheckout && initialCheckoutSettings),
+    },
+    {
+      key: 'tax',
+      label: 'Tax',
+      subtitle:
+        'Configure region-wise tax rates (VAT, GST, Sales Tax) applied automatically at checkout.',
+      icon: Percent,
+      visible: true,
+    },
+    {
+      key: 'locations',
+      label: 'Locations',
+      subtitle:
+        'Manage warehouses and retail locations where you track and fulfill inventory.',
+      icon: MapPin,
+      visible: true,
     },
   ];
 
@@ -188,6 +212,20 @@ export default function AdminSettingsTabs({
         <CheckoutSettingsManager
           initialSettings={initialCheckoutSettings}
           storeName={initialSettings?.storeName || 'Emartly'}
+        />
+      )}
+
+      {activeTab === 'tax' && (
+        <TaxManager
+          initialRegions={initialTaxRegions}
+          defaultTaxRate={initialSettings?.taxRate ?? 0.08}
+        />
+      )}
+
+      {activeTab === 'locations' && (
+        <LocationsManager
+          initialLocations={initialLocations}
+          defaultCountry={initialSettings?.country || 'United States'}
         />
       )}
     </div>

@@ -28,6 +28,7 @@ import {
 } from 'lucide-react';
 import { formatDate } from '@/lib/utilities';
 import { ADMIN_MODULES } from '@/lib/auth/permissions';
+import { useAdminToast } from '@/components/admin/ui';
 import { AdminPortal } from './ui/AdminPortal';
 
 export interface StaffUserItem {
@@ -76,11 +77,17 @@ export default function StaffAndRolesManager({
   const [loading, setLoading] = useState(false);
 
   // Toast / notification
-  const [notification, setNotification] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+  const { showToast } = useAdminToast();
 
   const showNotification = (message: string, type: 'success' | 'error' = 'success') => {
-    setNotification({ type, message });
-    setTimeout(() => setNotification(null), 5000);
+    const lower = message.toLowerCase();
+    const tone =
+      type === 'error'
+        ? 'error'
+        : lower.includes('delet') || lower.includes('remov') || lower.includes('revok')
+          ? 'delete'
+          : 'success';
+    showToast(message, tone);
   };
 
   // Modals state
@@ -457,29 +464,6 @@ export default function StaffAndRolesManager({
 
   return (
     <div className="w-full space-y-6">
-      {/* Notification Toast */}
-      {notification && (
-        <div
-          className={`fixed bottom-6 right-6 z-50 px-4 py-3 rounded-xl shadow-lg border flex items-center gap-2.5 text-xs font-semibold animate-in fade-in slide-in-from-bottom-3 duration-200 ${notification.type === 'success'
-            ? 'bg-emerald-800 text-white border-emerald-700'
-            : 'bg-rose-800 text-white border-rose-700'
-            }`}
-        >
-          {notification.type === 'success' ? (
-            <CheckCircle2 className="w-4 h-4 text-emerald-300 shrink-0" />
-          ) : (
-            <AlertCircle className="w-4 h-4 text-rose-300 shrink-0" />
-          )}
-          <span>{notification.message}</span>
-          <button
-            onClick={() => setNotification(null)}
-            className="ml-2 text-white/70 hover:text-white"
-          >
-            <X className="w-3.5 h-3.5" />
-          </button>
-        </div>
-      )}
-
       {/* Tab Switcher + Primary Action */}
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 border-b border-gray-200">
         <div className="flex items-center gap-1 pb-0">

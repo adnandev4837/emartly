@@ -13,6 +13,7 @@ import {
   AdminToggle,
   ImageUploadField,
   AdminSaveBar,
+  useAdminToast,
 } from './ui';
 import {
   Save,
@@ -81,6 +82,7 @@ export default function StoreSettingsForm({
   const [loading, setLoading] = useState(false);
   const [savedSuccess, setSavedSuccess] = useState(false);
   const [previewDismissed, setPreviewDismissed] = useState(false);
+  const { showToast } = useAdminToast();
 
   const buildPayload = () => ({
     storeName,
@@ -157,7 +159,12 @@ export default function StoreSettingsForm({
         router.refresh();
         setSavedSuccess(true);
         setTimeout(() => setSavedSuccess(false), 2500);
+        showToast('Changes saved', 'success');
+      } else {
+        showToast('Failed to save settings', 'error');
       }
+    } catch {
+      showToast('Failed to save settings', 'error');
     } finally {
       setLoading(false);
     }

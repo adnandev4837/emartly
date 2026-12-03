@@ -14,6 +14,9 @@ import {
   AdminSelect,
   AdminFormField,
   AdminEmptyState,
+  AdminDropdown,
+  AdminConfirmDialog,
+  useAdminToast,
 } from '@/components/admin/ui';
 import StatusBadge from '@/components/admin/StatusBadge';
 import { formatPrice, formatDate } from '@/lib/utilities';
@@ -27,7 +30,6 @@ import {
   Plus,
   Trash2,
   Edit,
-  Clock,
   ShieldAlert,
   Check,
   X,
@@ -36,6 +38,7 @@ import {
   AlertCircle,
   ExternalLink,
   ChevronRight,
+  MoreHorizontal,
 } from 'lucide-react';
 import { CustomerAddressInput } from '@/types/customer';
 
@@ -67,10 +70,12 @@ export default function CustomerProfileClient({
   // Order filter state
   const [orderFilter, setOrderFilter] = useState<'ALL' | 'PAID' | 'REFUNDED' | 'CANCELLED'>('ALL');
 
-  // GDPR anonymize modal
+  // GDPR anonymize & delete modals
   const [showAnonymizeModal, setShowAnonymizeModal] = useState(false);
   const [isAnonymizing, setIsAnonymizing] = useState(false);
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deletingCustomer, setDeletingCustomer] = useState(false);
+  const { showToast } = useAdminToast();
 
   const fullName = `${customer.firstName} ${customer.lastName}`.trim() || 'Customer Profile';
   const initials = `${customer.firstName?.[0] || ''}${customer.lastName?.[0] || ''}`.toUpperCase() || 'C';
@@ -118,7 +123,7 @@ export default function CustomerProfileClient({
         customerNotes: [data.note, ...(customer.customerNotes || [])],
       });
       setNoteBody('');
-      setToastMessage('Note added');
+      showToast('Note added', 'success');
     } catch (err: any) {
       alert(err.message || 'Error adding note');
     } finally {
@@ -140,7 +145,7 @@ export default function CustomerProfileClient({
         ...customer,
         customerNotes: customer.customerNotes.filter((n: any) => n.id !== noteId),
       });
-      setToastMessage('Note removed');
+      showToast('Note removed', 'delete');
     } catch (err: any) {
       alert(err.message || 'Error deleting note');
     }
@@ -181,7 +186,7 @@ export default function CustomerProfileClient({
       setCustomer({ ...customer, addresses: updatedAddresses });
       setShowAddressModal(false);
       setEditingAddress(null);
-      setToastMessage('Address saved');
+      showToast('Address saved', 'success');
       router.refresh();
     } catch (err: any) {
       alert(err.message || 'Error saving address');
@@ -211,7 +216,7 @@ export default function CustomerProfileClient({
       });
 
       setCustomer({ ...customer, addresses: updated });
-      setToastMessage(`Default ${type} address updated`);
+      showToast(`Default ${type} address updated`, 'success');
     } catch (err: any) {
       alert(err.message || 'Error setting default');
     }
@@ -232,7 +237,7 @@ export default function CustomerProfileClient({
         ...customer,
         addresses: customer.addresses.filter((a: any) => a.id !== addressId),
       });
-      setToastMessage('Address deleted');
+      showToast('Address deleted', 'delete');
     } catch (err: any) {
       alert(err.message || 'Error deleting address');
     }
@@ -266,7 +271,7 @@ export default function CustomerProfileClient({
 
       setCustomer({ ...customer, tags: updatedTags });
       setNewTagInput('');
-      setToastMessage(`Tag "${t}" added`);
+      showToast(`Tag "${t}" added`, 'success');
     } catch (err: any) {
       alert(err.message || 'Error adding tag');
     } finally {
@@ -292,7 +297,7 @@ export default function CustomerProfileClient({
       if (!res.ok) throw new Error('Failed to remove tag');
 
       setCustomer({ ...customer, tags: updatedTags });
-      setToastMessage(`Tag "${tagToRemove}" removed`);
+      showToast(`Tag "${tagToRemove}" removed`, 'delete');
     } catch (err: any) {
       alert(err.message || 'Error removing tag');
     }
@@ -309,7 +314,7 @@ export default function CustomerProfileClient({
       const data = await res.json();
 
       setShowAnonymizeModal(false);
-      setToastMessage(data.message || 'Customer anonymized');
+      showToast(data.message || 'Customer anonymized', 'info');
       router.refresh();
       window.location.reload();
     } catch (err: any) {
@@ -320,26 +325,21 @@ export default function CustomerProfileClient({
 
   // Delete Customer
   const handleDeleteCustomer = async () => {
-    if (
-      !confirm(
-        'Are you sure you want to delete this customer? If the customer has placed orders, personal data will be anonymized to maintain financial and tax records.'
-      )
-    ) {
-      return;
-    }
-
+    if (deletingCustomer) return;
+    setDeletingCustomer(true);
     try {
       const res = await fetch(`/api/admin/customers/${customer.id}`, {
         method: 'DELETE',
       });
       if (!res.ok) throw new Error('Delete failed');
-      const data = await res.json();
-
-      alert(data.message || 'Customer deleted');
+      setDeleteOpen(false);
       router.push('/admin/customers');
       router.refresh();
     } catch (err: any) {
-      alert(err.message || 'Error deleting customer');
+      setDeleteOpen(false);
+      showToast(err.message || 'Error deleting customer', 'error');
+    } finally {
+      setDeletingCustomer(false);
     }
   };
 
@@ -354,29 +354,33 @@ export default function CustomerProfileClient({
     downloadAnchor.remove();
   };
 
+  const getOrderPill = (status: string) => {
+    const s = String(status || '').toUpperCase();
+    if (s === 'PAID' || s === 'FULFILLED') {
+      return {
+        label: s.charAt(0) + s.slice(1).toLowerCase(),
+        cls: 'bg-emerald-50/90 text-emerald-700 border-emerald-200/70',
+        dot: 'bg-emerald-500',
+      };
+    }
+    if (s === 'PENDING' || s === 'UNFULFILLED' || s === 'PARTIAL' || s === 'PARTIALLY_PAID') {
+      return {
+        label: s.replace(/_/g, ' ').toLowerCase().replace(/^\w/, (c) => c.toUpperCase()),
+        cls: 'bg-amber-50/90 text-amber-700 border-amber-200/70',
+        dot: 'bg-amber-500',
+      };
+    }
+    return {
+      label: s.replace(/_/g, ' ').toLowerCase().replace(/^\w/, (c) => c.toUpperCase()) || 'Unknown',
+      cls: 'bg-[#f4f5f6] text-[#5c5f62] border-[#e5e7eb]',
+      dot: 'bg-[#9ca3af]',
+    };
+  };
+
   return (
     <div className="space-y-6 pb-20">
-      {/* Toast Alert */}
-      {toastMessage && (
-        <div className="fixed top-4 right-4 z-50 bg-neutral-900 text-white text-xs px-4 py-2.5 rounded-lg shadow-lg flex items-center gap-2">
-          <Check className="w-4 h-4 text-emerald-400" />
-          <span>{toastMessage}</span>
-          <button
-            type="button"
-            onClick={() => setToastMessage(null)}
-            className="ml-2 text-neutral-400 hover:text-white"
-          >
-            ×
-          </button>
-        </div>
-      )}
-
       {/* Page Header */}
       <AdminPageHeader
-        breadcrumbs={[
-          { label: 'Customers', href: '/admin/customers' },
-          { label: fullName },
-        ]}
         title={
           <div className="flex items-center gap-3">
             <div className="w-9 h-9 rounded-full bg-[#f1f2f4] text-neutral-800 border border-[#e1e3e5] flex items-center justify-center font-bold text-xs shrink-0">
@@ -384,19 +388,6 @@ export default function CustomerProfileClient({
             </div>
             <span>{fullName}</span>
           </div>
-        }
-        badge={
-          <AdminBadge
-            tone={
-              customer.state === 'ENABLED'
-                ? 'success'
-                : customer.state === 'DISABLED'
-                ? 'critical'
-                : 'attention'
-            }
-          >
-            {customer.state || 'ENABLED'}
-          </AdminBadge>
         }
         subtitle={
           <span>
@@ -410,47 +401,38 @@ export default function CustomerProfileClient({
           </span>
         }
         primaryAction={
-          <AdminButton
-            variant="primary"
-            icon={<Edit className="w-4 h-4" />}
-            onClick={() => {
-              setEditingAddress({
-                firstName: customer.firstName,
-                lastName: customer.lastName,
-                company: '',
-                address1: '',
-                address2: '',
-                city: '',
-                state: '',
-                postalCode: '',
-                country: 'United States',
-                phone: customer.phone || '',
-                isDefaultShipping: true,
-                isDefaultBilling: true,
-              });
-              setShowAddressModal(true);
-            }}
-          >
-            Add address
-          </AdminButton>
-        }
-        secondaryActions={
-          <div className="flex items-center gap-2">
-            <AdminButton
-              variant="secondary"
-              icon={<Download className="w-3.5 h-3.5" />}
-              onClick={handleExportJson}
-            >
-              Export data
-            </AdminButton>
-            <AdminButton
-              variant="destructive"
-              icon={<Trash2 className="w-3.5 h-3.5" />}
-              onClick={handleDeleteCustomer}
-            >
-              Delete
-            </AdminButton>
-          </div>
+          <AdminDropdown
+            align="right"
+            width="w-48"
+            trigger={
+              <button
+                type="button"
+                className="inline-flex items-center justify-center w-9 h-9 rounded-xl bg-[#f1f2f4] hover:bg-[#e4e5e7] text-[#202223] transition-colors cursor-pointer"
+                aria-label="Customer actions"
+              >
+                <MoreHorizontal className="w-5 h-5" />
+              </button>
+            }
+            items={[
+              {
+                label: 'Edit customer',
+                icon: <Edit className="w-3.5 h-3.5" />,
+                href: `/admin/customers/${customer.id}/edit`,
+              },
+              {
+                label: 'Export data',
+                icon: <Download className="w-3.5 h-3.5" />,
+                onClick: handleExportJson,
+              },
+              { label: '', divider: true },
+              {
+                label: 'Delete customer',
+                icon: <Trash2 className="w-3.5 h-3.5 text-red-500" />,
+                destructive: true,
+                onClick: () => setDeleteOpen(true),
+              },
+            ]}
+          />
         }
       />
 
@@ -493,132 +475,123 @@ export default function CustomerProfileClient({
           </div>
 
           {/* Card 2: Order History */}
-          <AdminCard
-            title={
-              <div className="flex items-center justify-between w-full">
-                <div className="flex items-center gap-2">
-                  <ShoppingBag className="w-4 h-4 text-[#6d7175]" />
-                  <span>Orders ({customer.orders?.length || 0})</span>
-                </div>
+          <div className="bg-white rounded-2xl border border-[#e1e3e5] shadow-2xs overflow-hidden">
+            <div className="px-5 py-3.5 border-b border-[#f1f2f4] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <ShoppingBag className="w-4 h-4 text-[#6d7175]" />
+                <h2 className="text-sm font-semibold text-[#202223]">
+                  Orders ({filteredOrders.length})
+                </h2>
+              </div>
 
-                {/* Filter Tabs */}
-                <div className="flex items-center gap-1 text-xs">
-                  {(['ALL', 'PAID', 'REFUNDED', 'CANCELLED'] as const).map((tab) => (
+              <div className="inline-flex p-1 bg-[#f6f6f7] rounded-xl border border-[#e1e3e5] self-start sm:self-auto">
+                {(
+                  [
+                    { id: 'ALL', label: 'All' },
+                    { id: 'PAID', label: 'Paid' },
+                    { id: 'REFUNDED', label: 'Refunded' },
+                    { id: 'CANCELLED', label: 'Cancelled' },
+                  ] as const
+                ).map((tab) => {
+                  const active = orderFilter === tab.id;
+                  const getOrderPill = (status: string) => {
+    const s = String(status || '').toUpperCase();
+    if (s === 'PAID' || s === 'FULFILLED') {
+      return {
+        label: s.charAt(0) + s.slice(1).toLowerCase(),
+        cls: 'bg-emerald-50/90 text-emerald-700 border-emerald-200/70',
+        dot: 'bg-emerald-500',
+      };
+    }
+    if (s === 'PENDING' || s === 'UNFULFILLED' || s === 'PARTIAL' || s === 'PARTIALLY_PAID') {
+      return {
+        label: s.replace(/_/g, ' ').toLowerCase().replace(/^\w/, (c) => c.toUpperCase()),
+        cls: 'bg-amber-50/90 text-amber-700 border-amber-200/70',
+        dot: 'bg-amber-500',
+      };
+    }
+    return {
+      label: s.replace(/_/g, ' ').toLowerCase().replace(/^\w/, (c) => c.toUpperCase()) || 'Unknown',
+      cls: 'bg-[#f4f5f6] text-[#5c5f62] border-[#e5e7eb]',
+      dot: 'bg-[#9ca3af]',
+    };
+  };
+
+  return (
                     <button
-                      key={tab}
+                      key={tab.id}
                       type="button"
-                      onClick={() => setOrderFilter(tab)}
-                      className={`px-2 py-0.5 rounded font-medium transition-colors ${
-                        orderFilter === tab
-                          ? 'bg-neutral-900 text-white'
-                          : 'text-[#6d7175] hover:bg-[#f6f6f7]'
+                      onClick={() => setOrderFilter(tab.id)}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all cursor-pointer ${
+                        active
+                          ? 'bg-white text-[#202223] shadow-2xs'
+                          : 'text-[#6d7175] hover:text-[#202223]'
                       }`}
                     >
-                      {tab}
+                      {tab.label}
                     </button>
-                  ))}
-                </div>
+                  );
+                })}
               </div>
-            }
-            padding="none"
-          >
+            </div>
+
             {filteredOrders.length === 0 ? (
               <AdminEmptyState
                 title="No orders found"
                 description={
                   orderFilter === 'ALL'
                     ? 'This customer has not placed any orders yet.'
-                    : `No orders matching filter "${orderFilter}".`
+                    : `No ${orderFilter.toLowerCase()} orders found.`
                 }
-                icon={<ShoppingBag className="w-7 h-7 text-[#8c9196]" />}
+                icon={<ShoppingBag className="w-6 h-6 text-[#8c9196]" />}
               />
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs border-collapse">
-                  <thead className="bg-[#fcfcfc] text-[#6d7175] font-semibold border-b border-[#e1e3e5]">
-                    <tr>
-                      <th className="py-3 px-4 uppercase tracking-wider text-[11px]">Order</th>
-                      <th className="py-3 px-4 uppercase tracking-wider text-[11px]">Date</th>
-                      <th className="py-3 px-4 uppercase tracking-wider text-[11px]">Payment</th>
-                      <th className="py-3 px-4 uppercase tracking-wider text-[11px]">
-                        Fulfillment
-                      </th>
-                      <th className="py-3 px-4 uppercase tracking-wider text-[11px]">Items</th>
-                      <th className="py-3 px-4 text-right uppercase tracking-wider text-[11px]">
-                        Total
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[#e1e3e5]">
-                    {filteredOrders.map((order: any) => (
-                      <tr key={order.id} className="hover:bg-[#f6f6f7]/80 transition-colors">
-                        <td className="py-3.5 px-4 font-bold text-[#202223]">
-                          <Link
-                            href={`/admin/orders/${order.id}`}
-                            className="hover:underline text-emerald-800 flex items-center gap-1"
-                          >
-                            <span>{order.orderNumber}</span>
-                            <ExternalLink className="w-3 h-3 text-neutral-400" />
-                          </Link>
-                        </td>
-                        <td className="py-3.5 px-4 text-[#6d7175]">
-                          {formatDate(order.createdAt)}
-                        </td>
-                        <td className="py-3.5 px-4">
-                          <StatusBadge status={order.financialStatus} type="financial" />
-                        </td>
-                        <td className="py-3.5 px-4">
-                          <StatusBadge status={order.fulfillmentStatus} type="fulfillment" />
-                        </td>
-                        <td className="py-3.5 px-4 text-[#6d7175]">
-                          {order.items?.length || 0} item(s)
-                        </td>
-                        <td className="py-3.5 px-4 text-right font-bold text-[#202223]">
-                          {formatPrice(order.totalPrice)}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </AdminCard>
-
-          {/* Card 3: Activity Timeline */}
-          <AdminCard
-            title={
-              <div className="flex items-center gap-2">
-                <Clock className="w-4 h-4 text-[#6d7175]" />
-                <span>Timeline & Activity</span>
-              </div>
-            }
-          >
-            {(!customer.activities || customer.activities.length === 0) ? (
-              <p className="text-xs text-[#6d7175]">No activity logged yet.</p>
-            ) : (
-              <div className="space-y-4 relative before:absolute before:left-3.5 before:top-2 before:bottom-2 before:w-0.5 before:bg-[#e1e3e5]">
-                {customer.activities.map((act: any) => (
-                  <div key={act.id} className="flex items-start gap-3 relative text-xs">
-                    <div className="w-7 h-7 rounded-full bg-white border-2 border-neutral-800 flex items-center justify-center shrink-0 z-10">
-                      <div className="w-2 h-2 rounded-full bg-neutral-800" />
-                    </div>
-                    <div className="flex-1 pt-0.5">
-                      <div className="flex items-center justify-between">
-                        <span className="font-bold text-[#202223]">{act.action}</span>
-                        <span className="text-[10px] text-[#8c9196]">
-                          {new Date(act.createdAt).toLocaleString()}
+              <div className="divide-y divide-[#f1f2f4]">
+                {filteredOrders.map((order: any) => (
+                  <Link
+                    key={order.id}
+                    href={`/admin/orders/${order.id}`}
+                    className="group px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-[#fafafa] transition-colors"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span className="text-[13.5px] font-semibold text-[#202223] group-hover:text-[var(--brand-primary,#1a1a1a)] transition-colors">
+                          {order.orderNumber}
+                        </span>
+                        <span className="text-[11px] text-[#6d7175]">
+                          {order.items?.length || 0}{' '}
+                          {(order.items?.length || 0) === 1 ? 'item' : 'items'}
                         </span>
                       </div>
-                      {act.description && (
-                        <p className="text-[#6d7175] text-[11px] mt-0.5">{act.description}</p>
-                      )}
-                      <p className="text-[10px] text-neutral-400 mt-0.5">By {act.actorName}</p>
+                      <p className="text-[11px] text-[#6d7175] mt-0.5">
+                        {formatDate(order.createdAt)}
+                      </p>
                     </div>
-                  </div>
+
+                    <div className="flex items-center justify-between sm:justify-end gap-2.5 shrink-0">
+                      <div className="flex items-center gap-1.5">
+                        {[
+                          getOrderPill(order.financialStatus),
+                          getOrderPill(order.fulfillmentStatus),
+                        ].map((pill, idx) => (
+                          <span
+                            key={idx}
+                            className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium border ${pill.cls}`}
+                          >
+                            <span className={`w-1.5 h-1.5 rounded-full ${pill.dot}`} />
+                            <span>{pill.label}</span>
+                          </span>
+                        ))}
+                      </div>
+                      <span className="text-xs font-bold text-[#202223] min-w-[68px] text-right">
+                        {formatPrice(order.totalPrice)}
+                      </span>
+                    </div>
+                  </Link>
                 ))}
               </div>
             )}
-          </AdminCard>
+          </div>
 
           {/* Card 4: Customer Notes */}
           <AdminCard
@@ -688,7 +661,7 @@ export default function CustomerProfileClient({
                 <span className="text-[#6d7175] block text-[11px]">Email</span>
                 <a
                   href={`mailto:${customer.email}`}
-                  className="font-semibold text-emerald-800 hover:underline block truncate"
+                  className="font-semibold text-[var(--brand-secondary,#0284c7)] hover:underline block truncate"
                 >
                   {customer.email}
                 </a>
@@ -897,34 +870,6 @@ export default function CustomerProfileClient({
               )}
             </div>
           </AdminCard>
-
-          {/* Card: Privacy & GDPR */}
-          <AdminCard title="Privacy & data compliance">
-            <div className="space-y-2 text-xs">
-              <p className="text-[#6d7175]">
-                Export or anonymize this customer profile under GDPR / CCPA right-to-be-forgotten requests.
-              </p>
-              <div className="pt-2 flex flex-col gap-2">
-                <button
-                  type="button"
-                  onClick={handleExportJson}
-                  className="w-full text-left py-2 px-3 border border-[#e1e3e5] rounded-lg hover:bg-[#f6f6f7] font-semibold text-[#202223] flex items-center justify-between"
-                >
-                  <span>Export customer personal data</span>
-                  <Download className="w-3.5 h-3.5 text-neutral-500" />
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setShowAnonymizeModal(true)}
-                  className="w-full text-left py-2 px-3 border border-red-200 bg-red-50/50 hover:bg-red-50 rounded-lg font-semibold text-red-700 flex items-center justify-between"
-                >
-                  <span>Anonymize customer (GDPR Request)</span>
-                  <ShieldAlert className="w-3.5 h-3.5 text-red-600" />
-                </button>
-              </div>
-            </div>
-          </AdminCard>
         </div>
       </div>
 
@@ -1121,6 +1066,17 @@ export default function CustomerProfileClient({
           </div>
         </AdminModal>
       )}
+
+      {/* Delete Customer Confirmation */}
+      <AdminConfirmDialog
+        isOpen={deleteOpen}
+        title="Delete Customer"
+        message={`Are you sure you want to delete "${fullName}"? If the customer has placed orders, personal data will be anonymized to maintain financial and tax records.`}
+        confirmText="Delete"
+        loading={deletingCustomer}
+        onConfirm={handleDeleteCustomer}
+        onClose={() => setDeleteOpen(false)}
+      />
     </div>
   );
 }

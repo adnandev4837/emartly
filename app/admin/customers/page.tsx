@@ -5,7 +5,9 @@ import prisma from '@/lib/database/prisma';
 import CustomerService from '@/services/CustomerService';
 import CustomerAnalyticsService from '@/services/CustomerAnalyticsService';
 import CustomerTagService from '@/services/CustomerTagService';
-import { AdminPageHeader, AdminBadge } from '@/components/admin/ui';
+import Link from 'next/link';
+import { Plus } from 'lucide-react';
+import { AdminPageHeader } from '@/components/admin/ui';
 import CustomersTableClient from '@/components/admin/CustomersTableClient';
 
 export const revalidate = 0;
@@ -73,11 +75,15 @@ export default async function AdminCustomersPage(props: AdminCustomersPageProps)
       {/* Page Header */}
       <AdminPageHeader
         title="Customers"
-        subtitle="Manage customer directory, address books, marketing subscriptions, and customer segmentation."
-        badge={
-          <AdminBadge tone="neutral" size="sm">
-            {result.total} customers
-          </AdminBadge>
+        subtitle="Manage your customer directory, addresses, and marketing preferences."
+        primaryAction={
+          <Link
+            href="/admin/customers/new"
+            className="inline-flex items-center gap-1.5 px-4 py-2 bg-[var(--brand-primary,#1a1a1a)] hover:opacity-90 text-white rounded-xl text-xs font-semibold shadow-xs transition-all"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            <span>Add customer</span>
+          </Link>
         }
       />
 

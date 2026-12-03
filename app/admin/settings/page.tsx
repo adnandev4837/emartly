@@ -24,35 +24,38 @@ export default async function AdminSettingsPage() {
   const canViewPayments = checkUserHasPermission(admin, 'payments:view');
   const canViewCheckout = checkUserHasPermission(admin, 'checkout:view');
 
-  const [settings, staffDb, rolesDb, zones, paymentMethods, checkoutSettings] = await Promise.all([
-    settingsService.getStoreSettings(),
-    canViewStaff
-      ? prisma.user.findMany({
-          include: {
-            role: {
-              select: { id: true, name: true, description: true, isSystem: true },
+  const [settings, staffDb, rolesDb, zones, paymentMethods, checkoutSettings, taxRegions, locations] =
+    await Promise.all([
+      settingsService.getStoreSettings(),
+      canViewStaff
+        ? prisma.user.findMany({
+            include: {
+              role: {
+                select: { id: true, name: true, description: true, isSystem: true },
+              },
             },
-          },
-          orderBy: [{ isSuperAdmin: 'desc' }, { createdAt: 'desc' }],
-        })
-      : Promise.resolve([]),
-    canViewStaff
-      ? prisma.role.findMany({
-          include: {
-            _count: {
-              select: { users: true },
+            orderBy: [{ isSuperAdmin: 'desc' }, { createdAt: 'desc' }],
+          })
+        : Promise.resolve([]),
+      canViewStaff
+        ? prisma.role.findMany({
+            include: {
+              _count: {
+                select: { users: true },
+              },
+              permissions: {
+                include: { permission: true },
+              },
             },
-            permissions: {
-              include: { permission: true },
-            },
-          },
-          orderBy: [{ isSystem: 'desc' }, { createdAt: 'asc' }],
-        })
-      : Promise.resolve([]),
-    canViewShipping ? shippingService.getAllZones() : Promise.resolve([]),
-    canViewPayments ? paymentService.getAllMethods() : Promise.resolve([]),
-    canViewCheckout ? checkoutSettingsService.getSettings() : Promise.resolve(null),
-  ]);
+            orderBy: [{ isSystem: 'desc' }, { createdAt: 'asc' }],
+          })
+        : Promise.resolve([]),
+      canViewShipping ? shippingService.getAllZones() : Promise.resolve([]),
+      canViewPayments ? paymentService.getAllMethods() : Promise.resolve([]),
+      canViewCheckout ? checkoutSettingsService.getSettings() : Promise.resolve(null),
+      settingsService.getTaxRegions(),
+      settingsService.getLocations(),
+    ]);
 
   const safeStaff: StaffUserItem[] = staffDb.map((u) => ({
     id: u.id,
@@ -86,7 +89,7 @@ export default async function AdminSettingsPage() {
         <div className="flex items-center justify-center min-h-[50vh]">
           <Loader2
             className="w-7 h-7 animate-spin"
-            style={{ color: 'var(--brand-secondary, #008060)' }}
+            style={{ color: 'var(--brand-primary, #1a1a1a)' }}
           />
         </div>
       }
@@ -104,6 +107,8 @@ export default async function AdminSettingsPage() {
         initialPaymentMethods={paymentMethods}
         canViewCheckout={canViewCheckout}
         initialCheckoutSettings={checkoutSettings}
+        initialTaxRegions={JSON.parse(JSON.stringify(taxRegions))}
+        initialLocations={JSON.parse(JSON.stringify(locations))}
       />
     </Suspense>
   );

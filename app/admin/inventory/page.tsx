@@ -2,12 +2,9 @@ import React from 'react';
 import { redirect } from 'next/navigation';
 import { getAdminSession } from '@/lib/auth/session';
 import prisma from '@/lib/database/prisma';
+import { settingsService } from '@/services/settingsService';
 import InventoryTable from '@/components/admin/InventoryTable';
-import {
-  AdminPageHeader,
-  AdminBadge,
-} from '@/components/admin/ui';
-import { Boxes, AlertTriangle } from 'lucide-react';
+import { AdminPageHeader, AdminBadge } from '@/components/admin/ui';
 
 export const revalidate = 0;
 
@@ -15,14 +12,18 @@ export default async function AdminInventoryPage() {
   const admin = await getAdminSession();
   if (!admin) redirect('/admin/login');
 
-  const variants = await prisma.productVariant.findMany({
-    include: {
-      product: {
-        select: { id: true, title: true },
+  const [variants, locations] = await Promise.all([
+    prisma.productVariant.findMany({
+      include: {
+        product: {
+          select: { id: true, title: true },
+        },
+        inventoryLevels: true,
       },
-    },
-    orderBy: { inventoryQuantity: 'asc' },
-  });
+      orderBy: { inventoryQuantity: 'asc' },
+    }),
+    settingsService.getLocations(),
+  ]);
 
   const totalStock = variants.reduce((sum, v) => sum + v.inventoryQuantity, 0);
   const lowStockCount = variants.filter((v) => v.inventoryQuantity <= 5).length;
@@ -32,7 +33,7 @@ export default async function AdminInventoryPage() {
       {/* Page Header */}
       <AdminPageHeader
         title="Inventory"
-        subtitle="Real-time warehouse stock control, on-hand counts, and low-stock threshold notifications."
+        subtitle="Real-time location-wise stock control, on-hand counts, and low-stock alerts."
         badge={
           <div className="flex items-center gap-2">
             <AdminBadge tone="neutral" size="sm">
@@ -47,7 +48,10 @@ export default async function AdminInventoryPage() {
         }
       />
 
-      <InventoryTable initialVariants={variants} />
+      <InventoryTable
+        initialVariants={JSON.parse(JSON.stringify(variants))}
+        locations={JSON.parse(JSON.stringify(locations.filter((l) => l.isActive)))}
+      />
     </div>
   );
 }

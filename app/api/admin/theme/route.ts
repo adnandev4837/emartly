@@ -12,8 +12,9 @@ export async function GET(request: Request) {
 
     const { searchParams } = new URL(request.url);
     const templateHandle = searchParams.get('template') || 'index';
+    const themeId = searchParams.get('themeId') || undefined;
 
-    const fullData = await themeService.getFullThemeData(templateHandle);
+    const fullData = await themeService.getFullThemeData(templateHandle, themeId);
     return NextResponse.json({
       ...fullData,
       registry: SECTION_REGISTRY,

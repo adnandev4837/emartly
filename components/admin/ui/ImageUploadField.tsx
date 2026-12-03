@@ -24,12 +24,13 @@ export interface ImageUploadFieldProps {
   accept?: string;
   maxSizeMb?: number;
   theme?: 'light' | 'dark';
-  aspectRatio?: 'square' | 'video' | 'banner' | 'auto';
+  aspectRatio?: 'square' | 'video' | 'banner' | 'collection-banner' | 'auto';
   disabled?: boolean;
   className?: string;
   hideUrlToggle?: boolean;
   compact?: boolean;
   infoTooltip?: string;
+  requiredDimensions?: { width: number; height: number };
 }
 
 const ALLOWED_MIME_TYPES = [
@@ -58,6 +59,7 @@ export default function ImageUploadField({
   hideUrlToggle = false,
   compact = false,
   infoTooltip,
+  requiredDimensions,
 }: ImageUploadFieldProps) {
   const [isUploading, setIsUploading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -91,6 +93,34 @@ export default function ImageUploadField({
     return null;
   };
 
+  const checkImageDimensions = (
+    file: File,
+    req: { width: number; height: number }
+  ): Promise<string | null> =>
+    new Promise((resolve) => {
+      if (file.type === 'image/svg+xml' || file.name.toLowerCase().endsWith('.svg')) {
+        resolve(null);
+        return;
+      }
+      const objectUrl = URL.createObjectURL(file);
+      const img = new window.Image();
+      img.onload = () => {
+        URL.revokeObjectURL(objectUrl);
+        if (img.naturalWidth !== req.width || img.naturalHeight !== req.height) {
+          resolve(
+            `Image must be ${req.width}×${req.height}px (selected image is ${img.naturalWidth}×${img.naturalHeight}px).`
+          );
+        } else {
+          resolve(null);
+        }
+      };
+      img.onerror = () => {
+        URL.revokeObjectURL(objectUrl);
+        resolve('Unable to read image dimensions. Please choose a valid image file.');
+      };
+      img.src = objectUrl;
+    });
+
   // Upload file to server
   const uploadFile = async (file: File) => {
     setErrorMessage(null);
@@ -99,6 +129,17 @@ export default function ImageUploadField({
     if (validationError) {
       setErrorMessage(validationError);
       return;
+    }
+
+    if (requiredDimensions) {
+      const dimError = await checkImageDimensions(file, requiredDimensions);
+      if (dimError) {
+        setErrorMessage(dimError);
+        if (fileInputRef.current) {
+          fileInputRef.current.value = '';
+        }
+        return;
+      }
     }
 
     setIsUploading(true);
@@ -196,6 +237,8 @@ export default function ImageUploadField({
     ? 'aspect-video'
     : aspectRatio === 'banner'
     ? 'aspect-[21/9]'
+    : aspectRatio === 'collection-banner'
+    ? 'aspect-[16/5]'
     : 'min-h-[110px] max-h-[180px]';
 
   return (
@@ -254,8 +297,8 @@ export default function ImageUploadField({
               }}
               className={`text-[11px] flex items-center gap-1 transition-colors ${
                 isDark
-                  ? 'text-gray-400 hover:text-emerald-400'
-                  : 'text-gray-500 hover:text-emerald-700'
+                  ? 'text-gray-400 hover:text-[var(--brand-secondary,#0284c7)]'
+                  : 'text-gray-500 hover:text-[var(--brand-secondary,#0284c7)]'
               }`}
             >
               <LinkIcon className="w-3 h-3" />
@@ -339,8 +382,8 @@ export default function ImageUploadField({
           className={`cursor-pointer rounded-lg border-2 border-dashed p-4 flex flex-col items-center justify-center text-center transition-all ${
             isDragging
               ? isDark
-                ? 'border-emerald-500 bg-emerald-950/20'
-                : 'border-emerald-500 bg-emerald-50/50'
+                ? 'border-[var(--brand-secondary,#0284c7)] bg-[var(--brand-secondary,#0284c7)]/15'
+                : 'border-[var(--brand-secondary,#0284c7)] bg-[var(--brand-secondary,#0284c7)]/10'
               : isDark
               ? 'border-[#333] hover:border-[#555] bg-[#1E1E1E] hover:bg-[#232323]'
               : 'border-gray-300 hover:border-gray-400 bg-white hover:bg-gray-50/80'
@@ -348,7 +391,7 @@ export default function ImageUploadField({
         >
           {isUploading ? (
             <div className="py-2 flex flex-col items-center gap-2">
-              <RefreshCw className="w-6 h-6 animate-spin text-emerald-500" />
+              <RefreshCw className="w-6 h-6 animate-spin text-[var(--brand-secondary,#0284c7)]" />
               <span className={`text-xs font-semibold ${isDark ? 'text-gray-300' : 'text-gray-700'}`}>
                 Uploading image...
               </span>
@@ -357,7 +400,9 @@ export default function ImageUploadField({
             <div className="py-2 flex flex-col items-center gap-1.5">
               <div
                 className={`p-2 rounded-full ${
-                  isDark ? 'bg-[#2A2A2A] text-emerald-400' : 'bg-emerald-50 text-emerald-600'
+                  isDark
+                    ? 'bg-[#2A2A2A] text-[var(--brand-secondary,#0284c7)]'
+                    : 'bg-[var(--brand-secondary,#0284c7)]/10 text-[var(--brand-secondary,#0284c7)]'
                 }`}
               >
                 <Upload className="w-4 h-4" />
@@ -367,13 +412,16 @@ export default function ImageUploadField({
                   isDark ? 'text-gray-200' : 'text-gray-800'
                 }`}
               >
-                <span className="text-emerald-500 underline font-semibold">
+                <span className="text-[var(--brand-secondary,#0284c7)] underline font-semibold">
                   Click to select file
                 </span>{' '}
                 or drag and drop
               </p>
               <p className={`text-[10px] ${isDark ? 'text-gray-400' : 'text-gray-600'}`}>
                 PNG, JPG, WEBP, or SVG up to {maxSizeMb}MB
+                {requiredDimensions
+                  ? ` · ${requiredDimensions.width}×${requiredDimensions.height}px`
+                  : ''}
               </p>
             </div>
           )}
@@ -435,7 +483,7 @@ export default function ImageUploadField({
                 value={customUrlInput}
                 onChange={(e) => setCustomUrlInput(e.target.value)}
                 placeholder="https://images.unsplash.com/..."
-                className={`w-full px-3 py-2 rounded-lg text-xs font-mono border focus:outline-hidden focus:border-emerald-500 ${
+                className={`w-full px-3 py-2 rounded-lg text-xs font-mono border focus:outline-hidden focus:border-[var(--brand-secondary,#0284c7)] ${
                   isDark
                     ? 'bg-[#242424] border-[#3A3A3A] text-white'
                     : 'bg-white border-gray-300 text-gray-900'
@@ -455,7 +503,7 @@ export default function ImageUploadField({
               </button>
               <button
                 type="submit"
-                className="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-xs font-semibold shadow-sm"
+                className="px-4 py-2 bg-[var(--brand-secondary,#0284c7)] hover:opacity-90 text-white rounded-lg text-xs font-semibold shadow-sm transition-opacity"
               >
                 <span>Apply URL</span>
               </button>

@@ -151,7 +151,48 @@ export const settingsService = {
   // Media
   async getMedia() {
     return prisma.media.findMany({
+      include: { folder: true },
       orderBy: { createdAt: 'desc' },
+    });
+  },
+
+  async getMediaFolders() {
+    return prisma.mediaFolder.findMany({
+      include: {
+        _count: {
+          select: { media: true },
+        },
+      },
+      orderBy: { name: 'asc' },
+    });
+  },
+
+  async createMediaFolder(name: string) {
+    return prisma.mediaFolder.create({
+      data: { name: name.trim() },
+      include: {
+        _count: {
+          select: { media: true },
+        },
+      },
+    });
+  },
+
+  async renameMediaFolder(id: string, name: string) {
+    return prisma.mediaFolder.update({
+      where: { id },
+      data: { name: name.trim() },
+      include: {
+        _count: {
+          select: { media: true },
+        },
+      },
+    });
+  },
+
+  async deleteMediaFolder(id: string) {
+    return prisma.mediaFolder.delete({
+      where: { id },
     });
   },
 
@@ -162,6 +203,7 @@ export const settingsService = {
     fileSize?: number;
     mimeType?: string;
     altText?: string;
+    folderId?: string | null;
   }) {
     return prisma.media.create({
       data: {
@@ -171,12 +213,164 @@ export const settingsService = {
         fileSize: data.fileSize || 1024,
         mimeType: data.mimeType || 'image/jpeg',
         altText: data.altText || data.fileName,
+        folderId: data.folderId || null,
       },
+      include: { folder: true },
+    });
+  },
+
+  async moveMediaToFolder(ids: string[], folderId: string | null) {
+    return prisma.media.updateMany({
+      where: { id: { in: ids } },
+      data: { folderId: folderId || null },
     });
   },
 
   async deleteMedia(id: string) {
     return prisma.media.delete({
+      where: { id },
+    });
+  },
+
+  // Tax Regions
+  async getTaxRegions() {
+    return prisma.taxRegion.findMany({
+      orderBy: [{ countryName: 'asc' }, { regionCode: 'asc' }],
+    });
+  },
+
+  async createTaxRegion(data: {
+    countryCode: string;
+    countryName: string;
+    regionCode?: string | null;
+    taxName?: string;
+    taxRate: number;
+    isActive?: boolean;
+  }) {
+    return prisma.taxRegion.create({
+      data: {
+        countryCode: data.countryCode.trim().toUpperCase(),
+        countryName: data.countryName.trim(),
+        regionCode: data.regionCode?.trim() || null,
+        taxName: data.taxName?.trim() || 'Sales Tax',
+        taxRate: Number(data.taxRate),
+        isActive: data.isActive ?? true,
+      },
+    });
+  },
+
+  async updateTaxRegion(
+    id: string,
+    data: {
+      countryCode?: string;
+      countryName?: string;
+      regionCode?: string | null;
+      taxName?: string;
+      taxRate?: number;
+      isActive?: boolean;
+    }
+  ) {
+    return prisma.taxRegion.update({
+      where: { id },
+      data: {
+        ...(data.countryCode !== undefined && {
+          countryCode: data.countryCode.trim().toUpperCase(),
+        }),
+        ...(data.countryName !== undefined && { countryName: data.countryName.trim() }),
+        ...(data.regionCode !== undefined && { regionCode: data.regionCode?.trim() || null }),
+        ...(data.taxName !== undefined && { taxName: data.taxName?.trim() || 'Sales Tax' }),
+        ...(data.taxRate !== undefined && { taxRate: Number(data.taxRate) }),
+        ...(data.isActive !== undefined && { isActive: Boolean(data.isActive) }),
+      },
+    });
+  },
+
+  async deleteTaxRegion(id: string) {
+    return prisma.taxRegion.delete({
+      where: { id },
+    });
+  },
+
+  // Locations (for Inventory)
+  async ensureDefaultLocation() {
+    const count = await prisma.location.count();
+    if (count === 0) {
+      const store = await prisma.storeSettings.findFirst();
+      await prisma.location.create({
+        data: {
+          name: store?.storeName ? `${store.storeName} (Main)` : 'Shop location',
+          address: store?.address || null,
+          city: store?.city || null,
+          country: store?.country || 'United States',
+          isDefault: true,
+          isActive: true,
+        },
+      });
+    }
+  },
+
+  async getLocations() {
+    await this.ensureDefaultLocation();
+    return prisma.location.findMany({
+      orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }],
+    });
+  },
+
+  async createLocation(data: {
+    name: string;
+    address?: string | null;
+    city?: string | null;
+    country?: string | null;
+    isDefault?: boolean;
+    isActive?: boolean;
+  }) {
+    if (data.isDefault) {
+      await prisma.location.updateMany({ data: { isDefault: false } });
+    }
+    return prisma.location.create({
+      data: {
+        name: data.name.trim(),
+        address: data.address?.trim() || null,
+        city: data.city?.trim() || null,
+        country: data.country?.trim() || null,
+        isDefault: Boolean(data.isDefault),
+        isActive: data.isActive ?? true,
+      },
+    });
+  },
+
+  async updateLocation(
+    id: string,
+    data: {
+      name?: string;
+      address?: string | null;
+      city?: string | null;
+      country?: string | null;
+      isDefault?: boolean;
+      isActive?: boolean;
+    }
+  ) {
+    if (data.isDefault) {
+      await prisma.location.updateMany({
+        where: { id: { not: id } },
+        data: { isDefault: false },
+      });
+    }
+    return prisma.location.update({
+      where: { id },
+      data: {
+        ...(data.name !== undefined && { name: data.name.trim() }),
+        ...(data.address !== undefined && { address: data.address?.trim() || null }),
+        ...(data.city !== undefined && { city: data.city?.trim() || null }),
+        ...(data.country !== undefined && { country: data.country?.trim() || null }),
+        ...(data.isDefault !== undefined && { isDefault: Boolean(data.isDefault) }),
+        ...(data.isActive !== undefined && { isActive: Boolean(data.isActive) }),
+      },
+    });
+  },
+
+  async deleteLocation(id: string) {
+    return prisma.location.delete({
       where: { id },
     });
   },

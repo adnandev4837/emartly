@@ -185,7 +185,7 @@ export async function GET(request: NextRequest) {
       id: pg.id,
       title: pg.title,
       subtitle: `CMS Page · /pages/${pg.handle}`,
-      url: `/admin/content`,
+      url: `/admin/pages`,
       status: pg.isPublished ? 'Published' : 'Draft',
     }));
 

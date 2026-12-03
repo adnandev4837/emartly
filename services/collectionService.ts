@@ -1,6 +1,28 @@
 import prisma from '@/lib/database/prisma';
 import { slugify } from '@/lib/utilities';
 
+export const UNCATEGORIZED_HANDLE = 'uncategorized';
+
+export async function ensureUncategorizedCollection(db: any = prisma) {
+  const existing = await db.collection.findUnique({
+    where: { handle: UNCATEGORIZED_HANDLE },
+  });
+  if (existing) return existing;
+
+  return db.collection.create({
+    data: {
+      title: 'Uncategorized',
+      handle: UNCATEGORIZED_HANDLE,
+      description: 'Products without an assigned collection.',
+      status: 'ACTIVE',
+      sortOrder: 'manual',
+      isAutomated: false,
+      seoTitle: 'Uncategorized | Collection',
+      seoDescription: 'Products without an assigned collection.',
+    },
+  });
+}
+
 export interface CreateCollectionInput {
   title: string;
   handle?: string;
@@ -83,6 +105,15 @@ export const collectionService = {
   },
 
   async update(id: string, data: Partial<CreateCollectionInput>) {
+    const existing = await prisma.collection.findUnique({
+      where: { id },
+      select: { id: true, handle: true },
+    });
+
+    if (existing?.handle === UNCATEGORIZED_HANDLE) {
+      throw new Error('The Uncategorized collection is permanent and cannot be modified.');
+    }
+
     const updateData: any = {
       title: data.title,
       description: data.description,
@@ -96,7 +127,7 @@ export const collectionService = {
     if (data.conditions !== undefined) {
       updateData.conditionsJson = data.conditions ? JSON.stringify(data.conditions) : null;
     }
-    if (data.handle) {
+    if (data.handle && existing?.handle !== UNCATEGORIZED_HANDLE) {
       updateData.handle = slugify(data.handle);
     }
 
@@ -124,8 +155,48 @@ export const collectionService = {
   },
 
   async delete(id: string) {
-    return prisma.collection.delete({
+    const target = await prisma.collection.findUnique({
+      where: { id },
+      include: {
+        products: { select: { productId: true } },
+      },
+    });
+
+    if (!target) {
+      throw new Error('Collection not found.');
+    }
+
+    if (target.handle === UNCATEGORIZED_HANDLE) {
+      throw new Error('The Uncategorized collection cannot be deleted.');
+    }
+
+    const affectedProductIds = target.products.map((p) => p.productId);
+
+    const deleted = await prisma.collection.delete({
       where: { id },
     });
+
+    if (affectedProductIds.length > 0) {
+      const orphaned = await prisma.product.findMany({
+        where: {
+          id: { in: affectedProductIds },
+          collectionProducts: { none: {} },
+        },
+        select: { id: true },
+      });
+
+      if (orphaned.length > 0) {
+        const uncategorized = await ensureUncategorizedCollection(prisma);
+        await prisma.collectionProduct.createMany({
+          data: orphaned.map((p) => ({
+            collectionId: uncategorized.id,
+            productId: p.id,
+          })),
+          skipDuplicates: true,
+        });
+      }
+    }
+
+    return deleted;
   },
 };

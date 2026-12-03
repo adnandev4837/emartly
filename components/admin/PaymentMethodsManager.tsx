@@ -23,6 +23,7 @@ import {
 import { formatPrice } from '@/lib/utilities';
 import { AdminPortal } from './ui/AdminPortal';
 import { AdminConfirmDialog } from './ui/AdminConfirmDialog';
+import { useAdminToast } from './ui/AdminToast';
 
 export interface PaymentMethodConfigItem {
   id: string;
@@ -48,8 +49,7 @@ interface PaymentMethodsManagerProps {
 export default function PaymentMethodsManager({ initialMethods }: PaymentMethodsManagerProps) {
   const [methods, setMethods] = useState<PaymentMethodConfigItem[]>(initialMethods);
   const [loading, setLoading] = useState(false);
-  const [successMessage, setSuccessMessage] = useState('');
-  const [errorMessage, setErrorMessage] = useState('');
+  const { showToast } = useAdminToast();
 
   // Modal State
   const [modalOpen, setModalOpen] = useState(false);
@@ -69,13 +69,12 @@ export default function PaymentMethodsManager({ initialMethods }: PaymentMethods
   const [isActive, setIsActive] = useState(true);
 
   const showNotification = (msg: string) => {
-    setSuccessMessage(msg);
-    setTimeout(() => setSuccessMessage(''), 3000);
+    const lower = msg.toLowerCase();
+    showToast(msg, lower.includes('delet') || lower.includes('remov') ? 'delete' : 'success');
   };
 
   const showError = (msg: string) => {
-    setErrorMessage(msg);
-    setTimeout(() => setErrorMessage(''), 4000);
+    showToast(msg, 'error');
   };
 
   // Open Create Modal
@@ -367,21 +366,6 @@ export default function PaymentMethodsManager({ initialMethods }: PaymentMethods
         </button>
       </div>
 
-      {/* Notifications */}
-      {successMessage && (
-        <div className="px-4 py-3 bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs rounded-xl flex items-center gap-2 animate-in fade-in">
-          <Check className="w-4 h-4 text-emerald-600 shrink-0" />
-          <span>{successMessage}</span>
-        </div>
-      )}
-
-      {errorMessage && (
-        <div className="px-4 py-3 bg-rose-50 border border-rose-200 text-rose-800 text-xs rounded-xl flex items-center gap-2 animate-in fade-in">
-          <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
-          <span>{errorMessage}</span>
-        </div>
-      )}
-
       {/* Payment Methods Cards */}
       {methods.length === 0 ? (
         <div className="bg-white p-10 text-center rounded-xl border border-[#e1e3e5] shadow-2xs">
@@ -490,12 +474,6 @@ export default function PaymentMethodsManager({ initialMethods }: PaymentMethods
             </div>
 
             <form onSubmit={handleSaveMethod} className="space-y-4 pt-4 overflow-y-auto flex-1 text-xs px-1">
-              {errorMessage && (
-                <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-700 flex gap-2.5 items-start font-medium animate-in fade-in duration-150">
-                  <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
-                  <span className="flex-1">{errorMessage}</span>
-                </div>
-              )}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-semibold text-gray-700 mb-1">Method Name *</label>

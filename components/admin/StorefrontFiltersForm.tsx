@@ -9,6 +9,7 @@ import {
   AdminBadge,
   AdminPortal,
   AdminSaveBar,
+  useAdminToast,
 } from '@/components/admin/ui';
 import {
   SlidersHorizontal,
@@ -99,6 +100,7 @@ export default function StorefrontFiltersForm({
   const [savedConfig, setSavedConfig] = useState<StoreFilterConfig>(parsedConfig);
   const [loading, setLoading] = useState(false);
   const [savedSuccess, setSavedSuccess] = useState(false);
+  const { showToast } = useAdminToast();
   const isDirty = JSON.stringify(config) !== JSON.stringify(savedConfig);
 
   // Modal / selector state for picking specific products
@@ -229,7 +231,12 @@ export default function StorefrontFiltersForm({
         setSavedConfig(config);
         setSavedSuccess(true);
         setTimeout(() => setSavedSuccess(false), 2500);
+        showToast('Changes saved', 'success');
+      } else {
+        showToast('Failed to save filters', 'error');
       }
+    } catch {
+      showToast('Failed to save filters', 'error');
     } finally {
       setLoading(false);
     }
@@ -256,30 +263,9 @@ export default function StorefrontFiltersForm({
         onDiscard={() => setConfig(savedConfig)}
       />
       <AdminPageHeader
-        backHref="/admin/settings"
-        backLabel="Settings"
-        title="Storefront Filters"
+        title="Store Filters"
         subtitle="Build custom filters to filter by collections, specific products, or attributes on the customer storefront."
       />
-
-      {/* Banner */}
-      <div className="bg-emerald-50/60 border border-emerald-200/80 rounded-2xl p-5 flex items-start gap-4">
-        <Sparkles className="w-5 h-5 text-emerald-600 mt-0.5 shrink-0" />
-        <div className="space-y-1 text-xs">
-          <h2 className="font-bold text-emerald-950">Dynamic Custom Filters Active on Storefront</h2>
-          <p className="text-emerald-800 leading-relaxed">
-            Create custom filter groups that appear directly above catalog products on{' '}
-            <a href="/collections/all" target="_blank" className="underline font-semibold">
-              /collections/all
-            </a>{' '}
-            and{' '}
-            <a href="/search?q=watch" target="_blank" className="underline font-semibold">
-              /search
-            </a>
-            . Customers can click a collection filter to see all products in that collection, or click a specific product selection filter to view your chosen curated objects.
-          </p>
-        </div>
-      </div>
 
       {/* SECTION 1: CUSTOM FILTERS BUILDER */}
       <div className="bg-white rounded-xl border border-gray-200/80 shadow-xs overflow-hidden space-y-6 p-6">
@@ -697,119 +683,119 @@ export default function StorefrontFiltersForm({
         <AdminPortal>
           <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs">
             <div className="bg-white rounded-2xl max-w-2xl w-full max-h-[85vh] shadow-2xl flex flex-col overflow-hidden">
-            <div className="p-5 border-b border-gray-100 flex items-center justify-between">
-              <div>
-                <h3 className="text-sm font-bold text-gray-900">
-                  Select Specific Products for "{activePickerItem.label}"
-                </h3>
-                <p className="text-xs text-gray-500 mt-0.5">
-                  Check the products that should appear when a customer selects this custom filter.
-                </p>
+              <div className="p-5 border-b border-gray-100 flex items-center justify-between">
+                <div>
+                  <h3 className="text-sm font-bold text-gray-900">
+                    Select Specific Products for "{activePickerItem.label}"
+                  </h3>
+                  <p className="text-xs text-gray-500 mt-0.5">
+                    Check the products that should appear when a customer selects this custom filter.
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setActiveItemForProductPicker(null)}
+                  className="p-1.5 text-gray-400 hover:text-gray-900 rounded-lg"
+                >
+                  <X className="w-5 h-5" />
+                </button>
               </div>
 
-              <button
-                type="button"
-                onClick={() => setActiveItemForProductPicker(null)}
-                className="p-1.5 text-gray-400 hover:text-gray-900 rounded-lg"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            {/* Search Input inside modal */}
-            <div className="p-4 border-b border-gray-100 bg-gray-50/50">
-              <div className="relative">
-                <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                <input
-                  type="text"
-                  placeholder="Search catalog by product title or vendor..."
-                  value={productSearchTerm}
-                  onChange={(e) => setProductSearchTerm(e.target.value)}
-                  className="w-full pl-9 pr-4 py-2 bg-white border border-gray-200 rounded-xl text-xs text-gray-900 focus:outline-none focus:ring-1 focus:ring-emerald-600"
-                />
+              {/* Search Input inside modal */}
+              <div className="p-4 border-b border-gray-100 bg-gray-50/50">
+                <div className="relative">
+                  <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    placeholder="Search catalog by product title or vendor..."
+                    value={productSearchTerm}
+                    onChange={(e) => setProductSearchTerm(e.target.value)}
+                    className="w-full pl-9 pr-4 py-2 bg-white border border-gray-200 rounded-xl text-xs text-gray-900 focus:outline-none focus:ring-1 focus:ring-emerald-600"
+                  />
+                </div>
               </div>
-            </div>
 
-            {/* Products List */}
-            <div className="flex-1 overflow-y-auto p-4 divide-y divide-gray-100">
-              {availableProducts
-                .filter(
-                  (p) =>
-                    p.title.toLowerCase().includes(productSearchTerm.toLowerCase()) ||
-                    (p.vendor && p.vendor.toLowerCase().includes(productSearchTerm.toLowerCase()))
-                )
-                .map((product) => {
-                  const isChecked = activePickerItem.productIds?.includes(product.id) || false;
-                  const displayImg = product.featuredImage || product.images?.[0]?.url;
-                  const price = product.variants?.[0]?.price;
+              {/* Products List */}
+              <div className="flex-1 overflow-y-auto p-4 divide-y divide-gray-100">
+                {availableProducts
+                  .filter(
+                    (p) =>
+                      p.title.toLowerCase().includes(productSearchTerm.toLowerCase()) ||
+                      (p.vendor && p.vendor.toLowerCase().includes(productSearchTerm.toLowerCase()))
+                  )
+                  .map((product) => {
+                    const isChecked = activePickerItem.productIds?.includes(product.id) || false;
+                    const displayImg = product.featuredImage || product.images?.[0]?.url;
+                    const price = product.variants?.[0]?.price;
 
-                  return (
-                    <div
-                      key={product.id}
-                      onClick={() =>
-                        toggleProductSelection(
-                          activeItemForProductPicker.groupId,
-                          activeItemForProductPicker.itemId,
-                          product.id
-                        )
-                      }
-                      className="py-3 px-3 flex items-center justify-between hover:bg-gray-50 rounded-xl cursor-pointer transition-colors"
-                    >
-                      <div className="flex items-center gap-3">
-                        <div className="w-10 h-10 rounded-lg bg-gray-100 relative overflow-hidden shrink-0 border border-gray-200">
-                          {displayImg ? (
-                            <Image
-                              src={displayImg}
-                              alt={product.title}
-                              fill
-                              sizes="40px"
-                              className="object-cover"
-                            />
-                          ) : (
-                            <div className="w-full h-full flex items-center justify-center text-gray-400">
-                              <Package className="w-4 h-4" />
+                    return (
+                      <div
+                        key={product.id}
+                        onClick={() =>
+                          toggleProductSelection(
+                            activeItemForProductPicker.groupId,
+                            activeItemForProductPicker.itemId,
+                            product.id
+                          )
+                        }
+                        className="py-3 px-3 flex items-center justify-between hover:bg-gray-50 rounded-xl cursor-pointer transition-colors"
+                      >
+                        <div className="flex items-center gap-3">
+                          <div className="w-10 h-10 rounded-lg bg-gray-100 relative overflow-hidden shrink-0 border border-gray-200">
+                            {displayImg ? (
+                              <Image
+                                src={displayImg}
+                                alt={product.title}
+                                fill
+                                sizes="40px"
+                                className="object-cover"
+                              />
+                            ) : (
+                              <div className="w-full h-full flex items-center justify-center text-gray-400">
+                                <Package className="w-4 h-4" />
+                              </div>
+                            )}
+                          </div>
+
+                          <div>
+                            <p className="text-xs font-semibold text-gray-900">{product.title}</p>
+                            <div className="flex items-center gap-2 mt-0.5 text-[11px] text-gray-500">
+                              {product.vendor && <span>{product.vendor}</span>}
+                              {price && <span className="font-semibold text-gray-900">${price}</span>}
                             </div>
-                          )}
-                        </div>
-
-                        <div>
-                          <p className="text-xs font-semibold text-gray-900">{product.title}</p>
-                          <div className="flex items-center gap-2 mt-0.5 text-[11px] text-gray-500">
-                            {product.vendor && <span>{product.vendor}</span>}
-                            {price && <span className="font-semibold text-gray-900">${price}</span>}
                           </div>
                         </div>
+
+                        <div
+                          className={`w-5 h-5 rounded flex items-center justify-center border transition-colors ${isChecked
+                            ? 'bg-emerald-700 border-emerald-700 text-white'
+                            : 'border-gray-300 bg-white'
+                            }`}
+                        >
+                          {isChecked && <Check className="w-3.5 h-3.5" />}
+                        </div>
                       </div>
+                    );
+                  })}
+              </div>
 
-                      <div
-                        className={`w-5 h-5 rounded flex items-center justify-center border transition-colors ${isChecked
-                          ? 'bg-emerald-700 border-emerald-700 text-white'
-                          : 'border-gray-300 bg-white'
-                          }`}
-                      >
-                        {isChecked && <Check className="w-3.5 h-3.5" />}
-                      </div>
-                    </div>
-                  );
-                })}
-            </div>
+              {/* Modal Footer */}
+              <div className="p-4 border-t border-gray-100 bg-gray-50 flex items-center justify-between text-xs">
+                <span className="font-semibold text-gray-700">
+                  {activePickerItem.productIds?.length || 0} products selected
+                </span>
 
-            {/* Modal Footer */}
-            <div className="p-4 border-t border-gray-100 bg-gray-50 flex items-center justify-between text-xs">
-              <span className="font-semibold text-gray-700">
-                {activePickerItem.productIds?.length || 0} products selected
-              </span>
-
-              <button
-                type="button"
-                onClick={() => setActiveItemForProductPicker(null)}
-                className="px-4 py-2 bg-gray-900 text-white rounded-xl font-semibold text-xs"
-              >
-                Done Selecting
-              </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveItemForProductPicker(null)}
+                  className="px-4 py-2 bg-gray-900 text-white rounded-xl font-semibold text-xs"
+                >
+                  Done Selecting
+                </button>
+              </div>
             </div>
           </div>
-        </div>
         </AdminPortal>
       )}
     </form>

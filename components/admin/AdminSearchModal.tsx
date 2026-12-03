@@ -53,7 +53,7 @@ const NAVIGATION_SHORTCUTS = [
   { title: 'Shipping & Delivery', subtitle: 'Zones, methods & free shipping', href: '/admin/settings?tab=shipping', icon: Truck },
   { title: 'Payments', subtitle: 'Gateways, COD & bank transfers', href: '/admin/settings?tab=payments', icon: CreditCard },
   { title: 'Checkout Settings', subtitle: 'Checkout appearance & policies', href: '/admin/checkout-settings', icon: ShoppingBag },
-  { title: 'Content & Pages', subtitle: 'CMS pages & blog entries', href: '/admin/content', icon: FileText },
+  { title: 'Pages', subtitle: 'Storefront pages & legal policies', href: '/admin/pages', icon: FileText },
   { title: 'Navigation Menus', subtitle: 'Header & footer menus', href: '/admin/menus', icon: MenuIcon },
   { title: 'Storefront Filters', subtitle: 'Facet filters & specifications', href: '/admin/filters', icon: SlidersHorizontal },
   { title: 'Files & Media', subtitle: 'Asset uploads & media library', href: '/admin/media', icon: ImageIcon },

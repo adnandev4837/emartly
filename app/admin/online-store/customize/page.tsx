@@ -7,14 +7,19 @@ import ThemeCustomizer from '@/components/admin/customizer/ThemeCustomizer';
 
 export const revalidate = 0;
 
-export default async function ThemeCustomizePage() {
+export default async function ThemeCustomizePage(props: {
+  searchParams: Promise<{ themeId?: string }>;
+}) {
   const admin = await getAdminSession();
   if (!admin) {
     redirect('/admin/login');
   }
 
+  const searchParams = await props.searchParams;
+  const themeId = searchParams?.themeId;
+
   const [fullThemeData, collections] = await Promise.all([
-    themeService.getFullThemeData(),
+    themeService.getFullThemeData('index', themeId),
     collectionService.getAll(),
   ]);
 

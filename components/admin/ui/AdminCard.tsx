@@ -11,6 +11,7 @@ export interface AdminCardProps {
   padding?: 'none' | 'sm' | 'md' | 'lg';
   className?: string;
   badge?: React.ReactNode;
+  plainHeader?: boolean;
 }
 
 export function AdminCard({
@@ -22,6 +23,7 @@ export function AdminCard({
   padding = 'md',
   className = '',
   badge,
+  plainHeader = false,
 }: AdminCardProps) {
   const paddingClasses = {
     none: 'p-0',
@@ -30,12 +32,20 @@ export function AdminCard({
     lg: 'p-6 sm:p-8',
   }[padding];
 
+  const hasHeader = Boolean(title || subtitle || actions);
+
   return (
     <div
       className={`bg-white rounded-xl border border-[#e1e3e5] shadow-xs overflow-hidden transition-shadow ${className}`}
     >
-      {(title || subtitle || actions) && (
-        <div className="px-5 py-4 border-b border-[#e1e3e5] flex flex-wrap items-center justify-between gap-3">
+      {hasHeader && (
+        <div
+          className={
+            plainHeader
+              ? 'px-5 sm:px-6 pt-5 sm:pt-6 pb-0 flex flex-wrap items-center justify-between gap-3'
+              : 'px-5 py-4 border-b border-[#e1e3e5] flex flex-wrap items-center justify-between gap-3'
+          }
+        >
           <div className="min-w-0">
             <div className="flex items-center gap-2">
               {typeof title === 'string' ? (
@@ -51,7 +61,15 @@ export function AdminCard({
         </div>
       )}
 
-      <div className={paddingClasses}>{children}</div>
+      <div
+        className={
+          plainHeader && hasHeader && padding !== 'none'
+            ? 'px-5 sm:px-6 pb-5 sm:pb-6 pt-3.5'
+            : paddingClasses
+        }
+      >
+        {children}
+      </div>
 
       {footer && (
         <div className="px-5 py-3.5 bg-[#fbfbfb] border-t border-[#e1e3e5] flex items-center justify-between gap-3 text-xs">

@@ -5,6 +5,7 @@ import ProductCard from '@/components/storefront/ProductCard';
 import ProductFilterBar from '@/components/storefront/ProductFilterBar';
 import { Search as SearchIcon } from 'lucide-react';
 import { StoreFilterConfig } from '@/types/filters';
+import { isAppInstalled } from '@/lib/apps/server';
 
 export const revalidate = 0;
 
@@ -50,13 +51,18 @@ export default async function SearchPage(props: SearchPageProps) {
       })
     : [];
 
-  // Read storefront filter configuration from store settings
-  const storeSettings = await prisma.storeSettings.findFirst();
+  // Check whether Storefront Filters app is installed
+  const filtersAppInstalled = await isAppInstalled('storefront-filters');
+
+  // Read storefront filter configuration from store settings only when app is installed
   let filterConfig: StoreFilterConfig | undefined = undefined;
-  if (storeSettings?.filterSettings) {
-    try {
-      filterConfig = JSON.parse(storeSettings.filterSettings);
-    } catch (e) {}
+  if (filtersAppInstalled) {
+    const storeSettings = await prisma.storeSettings.findFirst();
+    if (storeSettings?.filterSettings) {
+      try {
+        filterConfig = JSON.parse(storeSettings.filterSettings);
+      } catch (e) {}
+    }
   }
 
   // Extract available vendors & tags
@@ -74,9 +80,10 @@ export default async function SearchPage(props: SearchPageProps) {
   const availableVendors = Array.from(vendorSet).sort();
   const availableTags = Array.from(tagSet).sort();
 
-  // Apply filters
+  // Apply filters only when Storefront Filters app is installed
   let filteredProducts = [...rawProducts];
 
+  if (filtersAppInstalled) {
   // 1. CUSTOM FILTER (Collection or Specific Product Selection)
   if (searchParams.customFilter && filterConfig?.customFilterGroups) {
     const activeCustomItem = filterConfig.customFilterGroups
@@ -198,6 +205,7 @@ export default async function SearchPage(props: SearchPageProps) {
   } else if (sort === 'alpha-asc') {
     filteredProducts.sort((a, b) => a.title.localeCompare(b.title));
   }
+  }
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-16">
@@ -228,8 +236,8 @@ export default async function SearchPage(props: SearchPageProps) {
         )}
       </div>
 
-      {/* Filter and Sort Bar (if results exist) */}
-      {rawProducts.length > 0 && (
+      {/* Filter and Sort Bar (only when Storefront Filters app is installed and results exist) */}
+      {filtersAppInstalled && rawProducts.length > 0 && (
         <ProductFilterBar
           totalCount={filteredProducts.length}
           availableVendors={availableVendors}
