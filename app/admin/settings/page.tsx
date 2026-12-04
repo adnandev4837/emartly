@@ -24,7 +24,7 @@ export default async function AdminSettingsPage() {
   const canViewPayments = checkUserHasPermission(admin, 'payments:view');
   const canViewCheckout = checkUserHasPermission(admin, 'checkout:view');
 
-  const [settings, staffDb, rolesDb, zones, paymentMethods, checkoutSettings, taxRegions, locations] =
+  const [settings, staffDb, rolesDb, zones, paymentMethods, checkoutSettings, taxRegions, locations, metafieldDefinitions] =
     await Promise.all([
       settingsService.getStoreSettings(),
       canViewStaff
@@ -55,6 +55,7 @@ export default async function AdminSettingsPage() {
       canViewCheckout ? checkoutSettingsService.getSettings() : Promise.resolve(null),
       settingsService.getTaxRegions(),
       settingsService.getLocations(),
+      prisma.metafieldDefinition.findMany({ orderBy: { createdAt: 'asc' } }),
     ]);
 
   const safeStaff: StaffUserItem[] = staffDb.map((u) => ({
@@ -109,6 +110,7 @@ export default async function AdminSettingsPage() {
         initialCheckoutSettings={checkoutSettings}
         initialTaxRegions={JSON.parse(JSON.stringify(taxRegions))}
         initialLocations={JSON.parse(JSON.stringify(locations))}
+        initialMetafieldDefinitions={JSON.parse(JSON.stringify(metafieldDefinitions))}
       />
     </Suspense>
   );

@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { Store, ShieldCheck, Truck, CreditCard, ShoppingBag, Percent, MapPin } from 'lucide-react';
+import { Store, ShieldCheck, Truck, CreditCard, ShoppingBag, Percent, MapPin, SlidersHorizontal } from 'lucide-react';
 import StoreSettingsForm from './StoreSettingsForm';
 import StaffAndRolesManager, { StaffUserItem, RoleItem } from './StaffAndRolesManager';
 import ShippingManager from './ShippingManager';
@@ -10,6 +10,7 @@ import PaymentMethodsManager from './PaymentMethodsManager';
 import CheckoutSettingsManager from './CheckoutSettingsManager';
 import TaxManager, { TaxRegionItem } from './TaxManager';
 import LocationsManager, { LocationItem } from './LocationsManager';
+import MetafieldsManager, { MetafieldDefinitionItem } from './MetafieldsManager';
 import { AdminPageHeader } from './ui';
 
 export interface AdminSettingsTabsProps {
@@ -27,9 +28,10 @@ export interface AdminSettingsTabsProps {
   initialCheckoutSettings?: any;
   initialTaxRegions?: TaxRegionItem[];
   initialLocations?: LocationItem[];
+  initialMetafieldDefinitions?: MetafieldDefinitionItem[];
 }
 
-export type SettingsTabKey = 'general' | 'staff' | 'shipping' | 'payments' | 'checkout' | 'tax' | 'locations';
+export type SettingsTabKey = 'general' | 'staff' | 'shipping' | 'payments' | 'checkout' | 'tax' | 'locations' | 'metafields';
 
 export default function AdminSettingsTabs({
   initialSettings,
@@ -46,6 +48,7 @@ export default function AdminSettingsTabs({
   initialCheckoutSettings = null,
   initialTaxRegions = [],
   initialLocations = [],
+  initialMetafieldDefinitions = [],
 }: AdminSettingsTabsProps) {
   const searchParams = useSearchParams();
 
@@ -56,6 +59,7 @@ export default function AdminSettingsTabs({
     if (param === 'checkout' && canViewCheckout && initialCheckoutSettings) return 'checkout';
     if (param === 'tax') return 'tax';
     if (param === 'locations') return 'locations';
+    if (param === 'metafields') return 'metafields';
     return 'general';
   };
 
@@ -137,6 +141,14 @@ export default function AdminSettingsTabs({
       subtitle:
         'Manage warehouses and retail locations where you track and fulfill inventory.',
       icon: MapPin,
+      visible: true,
+    },
+    {
+      key: 'metafields',
+      label: 'Metafields',
+      subtitle:
+        'Define custom product metafields that can be selected on individual products.',
+      icon: SlidersHorizontal,
       visible: true,
     },
   ];
@@ -227,6 +239,10 @@ export default function AdminSettingsTabs({
           initialLocations={initialLocations}
           defaultCountry={initialSettings?.country || 'United States'}
         />
+      )}
+
+      {activeTab === 'metafields' && (
+        <MetafieldsManager initialDefinitions={initialMetafieldDefinitions} />
       )}
     </div>
   );

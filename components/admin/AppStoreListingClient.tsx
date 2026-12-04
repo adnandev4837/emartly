@@ -148,12 +148,12 @@ export default function AppStoreListingClient({
           <div className="inline-flex items-center gap-2.5">
             <img
               src="/uploads/emartly-logo.png"
-              alt="Emartli"
+              alt="Emartify"
               className="w-8 h-8 object-contain shrink-0"
             />
             <div className="flex flex-col">
               <span className="text-[14px] font-bold tracking-tight text-[#111827] leading-tight">
-                Emartli
+                Emartify
               </span>
               <span className="text-[10.5px] font-medium text-[#6b7280] leading-tight">
                 App Store
@@ -214,12 +214,12 @@ export default function AppStoreListingClient({
                 </div>
 
                 <div>
-                  <div className="font-semibold text-[#1a1a1a]">Built for Emartli</div>
+                  <div className="font-semibold text-[#1a1a1a]">Built for Emartify</div>
                   <div className="inline-flex items-center gap-1 text-[#6d7175] mt-0.5">
                     <div className="relative group/badge inline-flex items-center">
                       <BadgeCheck className="w-3.5 h-3.5 text-[var(--brand-secondary,#0284c7)] cursor-help" />
                       <div className="pointer-events-none opacity-0 group-hover/badge:opacity-100 transition-opacity absolute left-0 bottom-full mb-1.5 w-60 px-3 py-2 bg-[#1a1a1a] text-white text-[11px] leading-relaxed font-medium rounded-lg shadow-lg z-30 border border-white/10">
-                        Verified Emartli app. Officially built, security checked, and tested for seamless store performance.
+                        Verified Emartify app. Officially built, security checked, and tested for seamless store performance.
                       </div>
                     </div>
                     <span>Verified integration</span>
@@ -292,8 +292,8 @@ export default function AppStoreListingClient({
                       : app.slug === 'whatsapp-chat'
                         ? 'Add a floating WhatsApp chat button in the bottom-left or bottom-right corner with custom styles and prefilled messages.'
                         : app.category === 'Admin'
-                          ? 'Built for your Emartli admin workspace with seamless setup.'
-                          : 'Built for your Emartli storefront with instant activation.'}
+                          ? 'Built for your Emartify admin workspace with seamless setup.'
+                          : 'Built for your Emartify storefront with instant activation.'}
                   </p>
                 </div>
 
@@ -308,7 +308,7 @@ export default function AppStoreListingClient({
                         <span className="w-1.5 h-1.5 rounded-full bg-[#d1d5db]" />
                       </div>
                       <div className="flex-1 bg-white border border-[#e5e7eb] rounded px-2 py-0.5 text-[8.5px] text-[#6b7280] truncate text-center">
-                        store.emartli.com/collections/all
+                        store.emartify.com/collections/all
                       </div>
                     </div>
 
@@ -370,7 +370,7 @@ export default function AppStoreListingClient({
                         <span className="w-1.5 h-1.5 rounded-full bg-[#d1d5db]" />
                       </div>
                       <div className="flex-1 bg-white border border-[#e5e7eb] rounded px-2 py-0.5 text-[8.5px] text-[#6b7280] truncate text-center">
-                        store.emartli.com
+                        store.emartify.com
                       </div>
                     </div>
                     <div className="relative p-3 h-[126px] space-y-2">

@@ -133,7 +133,7 @@ function ProductFormInner({
           setAvailableMetafields(data.metafields);
         }
       })
-      .catch(() => {});
+      .catch(() => { });
   }, []);
 
   const [availableMetafields, setAvailableMetafields] = useState<
@@ -346,10 +346,14 @@ function ProductFormInner({
 
       if (uploadedItems.length > 0) {
         setMediaLibraryItems((prev) => [...uploadedItems, ...prev]);
-        setSelectedLibraryUrls((prev) => [
-          ...prev,
-          ...uploadedItems.map((m) => m.fileUrl).filter((u) => !prev.includes(u)),
-        ]);
+        setSelectedLibraryUrls((prev) =>
+          metafieldMediaTargetIdx !== null
+            ? [uploadedItems[0].fileUrl]
+            : [
+              ...prev,
+              ...uploadedItems.map((m) => m.fileUrl).filter((u) => !prev.includes(u)),
+            ]
+        );
         showToast(
           uploadedItems.length === 1
             ? '1 image uploaded'
@@ -391,6 +395,7 @@ function ProductFormInner({
         setMetafields((prev) =>
           prev.map((m, i) => (i === targetIdx ? { ...m, value: uploadedUrl } : m))
         );
+        clearMetafieldError(targetIdx, 'value');
       }
     } catch (err: any) {
       showToast(err.message || 'Failed to upload image', 'error');
@@ -402,9 +407,14 @@ function ProductFormInner({
   };
 
   const openMediaLibraryModal = async (targetMetafieldIdx?: number) => {
-    setMetafieldMediaTargetIdx(typeof targetMetafieldIdx === 'number' ? targetMetafieldIdx : null);
+    const isMetafieldPick = typeof targetMetafieldIdx === 'number';
+    setMetafieldMediaTargetIdx(isMetafieldPick ? targetMetafieldIdx : null);
     setMediaLibraryOpen(true);
-    setSelectedLibraryUrls([]);
+    setSelectedLibraryUrls(
+      isMetafieldPick && metafields[targetMetafieldIdx]?.value
+        ? [metafields[targetMetafieldIdx].value]
+        : []
+    );
     setMediaLibrarySearch('');
     setMediaLibraryFolderId('ALL');
     setMediaLibraryLoading(true);
@@ -439,6 +449,7 @@ function ProductFormInner({
       setMetafields((prev) =>
         prev.map((m, i) => (i === metafieldMediaTargetIdx ? { ...m, value: pickedUrl } : m))
       );
+      clearMetafieldError(metafieldMediaTargetIdx, 'value');
       setMetafieldMediaTargetIdx(null);
       setMediaLibraryOpen(false);
       return;
@@ -471,7 +482,7 @@ function ProductFormInner({
 
   // Single-variant base fields (if no options)
   const firstVariant = initialProduct?.variants?.[0];
-  const [basePrice, setBasePrice] = useState<number>(firstVariant?.price ?? 0);
+  const [basePrice, setBasePrice] = useState<number | string>(firstVariant?.price ?? '');
   const [baseCompareAtPrice, setBaseCompareAtPrice] = useState<number | string>(
     firstVariant?.compareAtPrice ?? ''
   );
@@ -491,8 +502,8 @@ function ProductFormInner({
   // Inventory base
   const [sku, setSku] = useState<string>(firstVariant?.sku || '');
   const [barcode, setBarcode] = useState<string>(firstVariant?.barcode || '');
-  const [inventoryQuantity, setInventoryQuantity] = useState<number>(
-    firstVariant?.inventoryQuantity ?? 0
+  const [inventoryQuantity, setInventoryQuantity] = useState<number | string>(
+    firstVariant?.inventoryQuantity ?? ''
   );
   const [trackInventory, setTrackInventory] = useState<boolean>(
     firstVariant?.trackInventory ?? true
@@ -501,7 +512,7 @@ function ProductFormInner({
     firstVariant?.continueSellingOutOfStock ?? false
   );
   const [locations, setLocations] = useState<Array<{ id: string; name: string; isDefault: boolean }>>([]);
-  const [locationQuantities, setLocationQuantities] = useState<Record<string, number>>({});
+  const [locationQuantities, setLocationQuantities] = useState<Record<string, number | string>>({});
 
   useEffect(() => {
     let active = true;
@@ -512,7 +523,7 @@ function ProductFormInner({
         const activeLocs = data.filter((l: any) => l.isActive);
         setLocations(activeLocs);
         const existingLevels: any[] = firstVariant?.inventoryLevels || [];
-        const nextMap: Record<string, number> = {};
+        const nextMap: Record<string, number | string> = {};
         if (existingLevels.length > 0) {
           for (const loc of activeLocs) {
             const match = existingLevels.find((lv) => lv.locationId === loc.id);
@@ -521,7 +532,12 @@ function ProductFormInner({
         } else if (activeLocs.length > 0) {
           const def = activeLocs.find((l: any) => l.isDefault) || activeLocs[0];
           for (const loc of activeLocs) {
-            nextMap[loc.id] = loc.id === def.id ? Number(firstVariant?.inventoryQuantity ?? 0) : 0;
+            nextMap[loc.id] =
+              loc.id === def.id && firstVariant?.inventoryQuantity != null
+                ? Number(firstVariant.inventoryQuantity)
+                : initialProduct
+                  ? 0
+                  : '';
           }
         }
         setLocationQuantities(nextMap);
@@ -789,7 +805,26 @@ function ProductFormInner({
     media?: string;
     price?: string;
     externalUrl?: string;
+    metafields?: Record<number, { key?: string; value?: string }>;
   }>({});
+
+  const clearMetafieldError = (idx: number, field: 'key' | 'value') => {
+    setFieldErrors((prev) => {
+      if (!prev.metafields?.[idx]?.[field]) return prev;
+      const nextMf = { ...prev.metafields };
+      const row = { ...nextMf[idx] };
+      delete row[field];
+      if (!row.key && !row.value) {
+        delete nextMf[idx];
+      } else {
+        nextMf[idx] = row;
+      }
+      return {
+        ...prev,
+        metafields: Object.keys(nextMf).length > 0 ? nextMf : undefined,
+      };
+    });
+  };
   const [handleEditing, setHandleEditing] = useState(false);
   const [handleTouched, setHandleTouched] = useState(Boolean(initialProduct?.handle));
 
@@ -913,10 +948,10 @@ function ProductFormInner({
       valid,
       variants, // preserve current edited values
       {
-        defaultPrice: basePrice,
+        defaultPrice: Math.max(0, Number(basePrice) || 0),
         defaultCompareAtPrice: baseCompareAtPrice ? Number(baseCompareAtPrice) : null,
         defaultCostPerItem: baseCostPerItem ? Number(baseCostPerItem) : null,
-        defaultInventory: inventoryQuantity,
+        defaultInventory: Math.max(0, Number(inventoryQuantity) || 0),
         skuPrefix: sku || slugify(title).toUpperCase() || 'PROD',
       }
     );
@@ -926,13 +961,15 @@ function ProductFormInner({
 
   // Calculations for Single Variant Profit & Margin
   const profit = useMemo(() => {
+    const priceNum = Number(basePrice) || 0;
     const cost = Number(baseCostPerItem) || 0;
-    return basePrice - cost;
+    return priceNum - cost;
   }, [basePrice, baseCostPerItem]);
 
   const margin = useMemo(() => {
-    if (basePrice <= 0) return 0;
-    return Math.round((profit / basePrice) * 100);
+    const priceNum = Number(basePrice) || 0;
+    if (priceNum <= 0) return 0;
+    return Math.round((profit / priceNum) * 100);
   }, [profit, basePrice]);
 
   // Handle Tag addition
@@ -1152,6 +1189,7 @@ function ProductFormInner({
       media?: string;
       price?: string;
       externalUrl?: string;
+      metafields?: Record<number, { key?: string; value?: string }>;
     } = {};
     if (!title.trim()) {
       errors.title = 'Product title is required';
@@ -1169,6 +1207,16 @@ function ProductFormInner({
     }
     if (productDataType === 'external' && !externalUrl.trim()) {
       errors.externalUrl = 'Product URL is required';
+    }
+    const mfErrors: Record<number, { key?: string; value?: string }> = {};
+    metafields.forEach((mf, idx) => {
+      const rowErr: { key?: string; value?: string } = {};
+      if (!mf.key.trim()) rowErr.key = 'Metafield key is required';
+      if (!mf.value.trim()) rowErr.value = 'Value is required';
+      if (rowErr.key || rowErr.value) mfErrors[idx] = rowErr;
+    });
+    if (Object.keys(mfErrors).length > 0) {
+      errors.metafields = mfErrors;
     }
     if (Object.keys(errors).length > 0) {
       setFieldErrors(errors);
@@ -1233,19 +1281,44 @@ function ProductFormInner({
         payload.options = options.filter(
           (opt) => opt.name.trim() && opt.values && opt.values.length > 0
         );
-        payload.variants = variants;
+        payload.variants = variants.map((v) => ({
+          ...v,
+          price: Math.max(0, Number(v.price) || 0),
+          compareAtPrice:
+            v.compareAtPrice !== null &&
+            v.compareAtPrice !== undefined &&
+            String(v.compareAtPrice) !== ''
+              ? Number(v.compareAtPrice)
+              : null,
+          costPerItem:
+            v.costPerItem !== null &&
+            v.costPerItem !== undefined &&
+            String(v.costPerItem) !== ''
+              ? Number(v.costPerItem)
+              : null,
+          inventoryQuantity: Math.max(0, Number(v.inventoryQuantity) || 0),
+          weight:
+            v.weight !== null && v.weight !== undefined && String(v.weight) !== ''
+              ? Number(v.weight)
+              : null,
+          locationInventory: v.locationInventory?.map((li) => ({
+            locationId: li.locationId,
+            available: Math.max(0, Number(li.available) || 0),
+          })),
+        }));
       } else {
         // Single default variant
-        payload.price = Number(basePrice) || 0;
+        payload.options = [];
+        payload.price = Math.max(0, Number(basePrice) || 0);
         payload.compareAtPrice = baseCompareAtPrice ? Number(baseCompareAtPrice) : null;
         payload.costPerItem = baseCostPerItem ? Number(baseCostPerItem) : null;
         payload.sku = sku.trim() || null;
         payload.barcode = barcode.trim() || null;
-        payload.inventoryQuantity = Number(inventoryQuantity) || 0;
+        payload.inventoryQuantity = Math.max(0, Number(inventoryQuantity) || 0);
         if (locations.length > 0) {
           payload.locationInventory = locations.map((loc) => ({
             locationId: loc.id,
-            available: Number(locationQuantities[loc.id] ?? 0),
+            available: Math.max(0, Number(locationQuantities[loc.id]) || 0),
           }));
         }
         payload.trackInventory = trackInventory;
@@ -1472,11 +1545,10 @@ function ProductFormInner({
                           }}
                           placeholder="product-handle"
                           required
-                          className={`w-full bg-white text-xs border rounded-r-lg py-2 px-3 focus:outline-none ${
-                            fieldErrors.handle
-                              ? 'border-red-500 focus:border-red-500'
-                              : 'border-[#c9cccf] focus:border-neutral-900'
-                          }`}
+                          className={`w-full bg-white text-xs border rounded-r-lg py-2 px-3 focus:outline-none ${fieldErrors.handle
+                            ? 'border-red-500 focus:border-red-500'
+                            : 'border-[#c9cccf] focus:border-neutral-900'
+                            }`}
                         />
                       </div>
                       <button
@@ -1826,6 +1898,7 @@ function ProductFormInner({
                           type="number"
                           step="any"
                           min="0"
+                          placeholder="0.00"
                           prefixIcon={<DollarSign className="w-3.5 h-3.5 text-[#202223]" />}
                           value={basePrice}
                           error={Boolean(fieldErrors.price)}
@@ -1837,7 +1910,7 @@ function ProductFormInner({
                             }
                           }}
                           onChange={(e) => {
-                            setBasePrice(parseFloat(e.target.value) || 0);
+                            setBasePrice(e.target.value);
                             if (fieldErrors.price) {
                               setFieldErrors((prev) => ({ ...prev, price: undefined }));
                             }
@@ -1932,7 +2005,7 @@ function ProductFormInner({
                       </AdminFormField>
                     </div>
 
-                    {basePrice > 0 && baseCostPerItem !== '' && (
+                    {Number(basePrice) > 0 && baseCostPerItem !== '' && (
                       <div className="flex items-center gap-6 px-3.5 py-2.5 bg-[#f6f6f7] rounded-lg text-xs">
                         <div>
                           <span className="text-[#6d7175]">Profit: </span>
@@ -2134,16 +2207,20 @@ function ProductFormInner({
                             </div>
                             <div className="divide-y divide-[#eceef0]">
                               {locations.map((loc) => {
-                                const available = Number(locationQuantities[loc.id] ?? 0);
-                                const updateLocQty = (nextVal: number) => {
-                                  const clamped = Math.max(0, nextVal);
+                                const rawVal = locationQuantities[loc.id];
+                                const availableNum = Math.max(0, Number(rawVal) || 0);
+                                const updateLocQty = (nextVal: number | string) => {
+                                  const nextEntry =
+                                    nextVal === ''
+                                      ? ''
+                                      : Math.max(0, parseInt(String(nextVal), 10) || 0);
                                   const nextMap = {
                                     ...locationQuantities,
-                                    [loc.id]: clamped,
+                                    [loc.id]: nextEntry,
                                   };
                                   setLocationQuantities(nextMap);
                                   const total = locations.reduce(
-                                    (sum, l) => sum + Number(nextMap[l.id] ?? 0),
+                                    (sum, l) => sum + Math.max(0, Number(nextMap[l.id]) || 0),
                                     0
                                   );
                                   setInventoryQuantity(total);
@@ -2165,15 +2242,20 @@ function ProductFormInner({
                                       type="number"
                                       step="1"
                                       min="0"
-                                      value={available}
+                                      placeholder="0"
+                                      value={rawVal ?? ''}
                                       onKeyDown={(e) => {
                                         if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
                                           e.preventDefault();
-                                          updateLocQty(available + (e.key === 'ArrowUp' ? 1 : -1));
+                                          updateLocQty(availableNum + (e.key === 'ArrowUp' ? 1 : -1));
                                         }
                                       }}
                                       onChange={(e) =>
-                                        updateLocQty(parseInt(e.target.value, 10) || 0)
+                                        updateLocQty(
+                                          e.target.value === ''
+                                            ? ''
+                                            : parseInt(e.target.value, 10) || 0
+                                        )
                                       }
                                       className="no-spinner w-24 text-right px-2.5 py-1 bg-white border border-[#c9cccf] rounded-lg text-xs text-[#202223] focus:outline-none focus:border-[#1a1a1a] tabular-nums"
                                     />
@@ -2187,8 +2269,15 @@ function ProductFormInner({
                             <AdminInput
                               type="number"
                               min="0"
+                              placeholder="0"
                               value={inventoryQuantity}
-                              onChange={(e) => setInventoryQuantity(parseInt(e.target.value, 10) || 0)}
+                              onChange={(e) =>
+                                setInventoryQuantity(
+                                  e.target.value === ''
+                                    ? ''
+                                    : Math.max(0, parseInt(e.target.value, 10) || 0)
+                                )
+                              }
                               className="w-40"
                             />
                           </AdminFormField>
@@ -2368,972 +2457,983 @@ function ProductFormInner({
                     </div>
                   </div>
 
-            {variants.length > 0 && (
-              <div className="p-5 space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h3 className="text-[13px] font-semibold text-[#202223]">
-                    Variations ({variants.length})
-                  </h3>
-                  {locations.length > 0 && (
-                    <div className="flex items-center gap-2">
-                      <span className="text-xs text-[#6d7175]">Available at:</span>
-                      <div className="relative">
-                        <select
-                          value={
-                            tableLocationId ||
-                            locations.find((l) => l.isDefault)?.id ||
-                            locations[0]?.id ||
-                            ''
-                          }
-                          onChange={(e) => setTableLocationId(e.target.value)}
-                          aria-label="Available stock location"
-                          className="appearance-none h-7 pl-2.5 pr-7 rounded-lg border border-[#d2d5d8] bg-white text-xs font-medium text-[#202223] focus:outline-none focus:border-[#1a1a1a] cursor-pointer"
-                        >
-                          {locations.map((loc) => (
-                            <option key={loc.id} value={loc.id}>
-                              {loc.name}
-                              {loc.isDefault ? ' (Default)' : ''}
-                            </option>
-                          ))}
-                        </select>
-                        <ChevronDown className="w-3.5 h-3.5 text-[#6d7175] absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  {variants.length > 0 && (
+                    <div className="p-5 space-y-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <h3 className="text-[13px] font-semibold text-[#202223]">
+                          Variations ({variants.length})
+                        </h3>
+                        {locations.length > 0 && (
+                          <div className="flex items-center gap-2">
+                            <span className="text-xs text-[#6d7175]">Available at:</span>
+                            <div className="relative">
+                              <select
+                                value={
+                                  tableLocationId ||
+                                  locations.find((l) => l.isDefault)?.id ||
+                                  locations[0]?.id ||
+                                  ''
+                                }
+                                onChange={(e) => setTableLocationId(e.target.value)}
+                                aria-label="Available stock location"
+                                className="appearance-none h-7 pl-2.5 pr-7 rounded-lg border border-[#d2d5d8] bg-white text-xs font-medium text-[#202223] focus:outline-none focus:border-[#1a1a1a] cursor-pointer"
+                              >
+                                {locations.map((loc) => (
+                                  <option key={loc.id} value={loc.id}>
+                                    {loc.name}
+                                    {loc.isDefault ? ' (Default)' : ''}
+                                  </option>
+                                ))}
+                              </select>
+                              <ChevronDown className="w-3.5 h-3.5 text-[#6d7175] absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
+                            </div>
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="border border-[#e1e3e5] rounded-xl overflow-x-auto bg-white">
+                        <table className="w-full text-left text-xs border-collapse">
+                          <thead className="bg-[#fcfcfc] text-[#6d7175] font-semibold border-b border-[#e1e3e5]">
+                            <tr>
+                              <th className="py-2.5 px-3 w-8">
+                                <input
+                                  type="checkbox"
+                                  checked={
+                                    selectedVariantIndices.length === variants.length &&
+                                    variants.length > 0
+                                  }
+                                  onChange={handleSelectAllVariants}
+                                  className="w-3.5 h-3.5 rounded text-neutral-900"
+                                />
+                              </th>
+                              {selectedVariantIndices.length > 0 ? (
+                                <th colSpan={7} className="py-1.5 px-3 font-normal">
+                                  <div className="flex items-center justify-between gap-2">
+                                    <span className="text-xs font-semibold text-[#202223]">
+                                      {selectedVariantIndices.length} selected
+                                    </span>
+                                    <button
+                                      ref={bulkButtonRef}
+                                      type="button"
+                                      onClick={() => {
+                                        if (!bulkMenuOpen && bulkButtonRef.current) {
+                                          const rect = bulkButtonRef.current.getBoundingClientRect();
+                                          setBulkMenuPos({
+                                            top: rect.bottom + 6,
+                                            right: window.innerWidth - rect.right,
+                                          });
+                                        }
+                                        setBulkMenuOpen((prev) => !prev);
+                                      }}
+                                      className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-lg border border-[#d2d5d8] bg-white hover:bg-[#f6f6f7] text-xs font-medium text-[#202223] transition-colors cursor-pointer"
+                                    >
+                                      <span>Bulk edit</span>
+                                      <ChevronDown className="w-3.5 h-3.5 text-[#6d7175]" />
+                                    </button>
+                                  </div>
+                                </th>
+                              ) : (
+                                <>
+                                  <th className="py-2.5 px-3">Variant</th>
+                                  <th className="py-2.5 px-3">Price</th>
+                                  <th className="py-2.5 px-3">Compare at</th>
+                                  <th className="py-2.5 px-3">Status</th>
+                                  <th className="py-2.5 px-3">Track qty</th>
+                                  <th className="py-2.5 px-3 w-28">Available</th>
+                                  <th className="py-2.5 px-3 text-right">Action</th>
+                                </>
+                              )}
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-[#e1e3e5]">
+                            {variants.map((v, idx) => {
+                              const isSelected = selectedVariantIndices.includes(idx);
+                              const thumb = v.image || featuredImage || images[0]?.url || '';
+                              return (
+                                <tr
+                                  key={v.id || v.title || idx}
+                                  onClick={() => openVariantModal(idx)}
+                                  className={`hover:bg-[#f6f6f7]/70 transition-colors cursor-pointer ${isSelected ? 'bg-neutral-50' : ''
+                                    }`}
+                                >
+                                  <td
+                                    className="py-2.5 px-3"
+                                    onClick={(e) => e.stopPropagation()}
+                                  >
+                                    <input
+                                      type="checkbox"
+                                      checked={isSelected}
+                                      onChange={() => handleToggleVariantSelect(idx)}
+                                      className="w-3.5 h-3.5 rounded text-neutral-900"
+                                    />
+                                  </td>
+                                  <td className="py-2.5 px-3 font-semibold text-[#202223]">
+                                    <div className="flex items-center gap-2.5">
+                                      <div className="w-8 h-8 relative rounded-md border border-[#e1e3e5] bg-[#f9fafb] overflow-hidden shrink-0 flex items-center justify-center">
+                                        {thumb ? (
+                                          <Image
+                                            src={thumb}
+                                            alt={v.title}
+                                            fill
+                                            sizes="32px"
+                                            className="object-cover"
+                                          />
+                                        ) : (
+                                          <ImageIcon className="w-3.5 h-3.5 text-[#8c9196]" />
+                                        )}
+                                      </div>
+                                      <div className="flex items-center gap-1.5 flex-wrap">
+                                        <span>{v.title}</span>
+                                        {v.status === 'DISABLED' && (
+                                          <span className="px-1.5 py-0.5 rounded bg-[#f1f2f3] text-[#6d7175] text-[10px] font-medium">
+                                            Disabled
+                                          </span>
+                                        )}
+                                      </div>
+                                    </div>
+                                  </td>
+                                  <td
+                                    className="py-2 px-3 w-28"
+                                    onClick={(e) => e.stopPropagation()}
+                                  >
+                                    <div className="relative">
+                                      <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-xs text-[#202223]">
+                                        $
+                                      </span>
+                                      <input
+                                        type="number"
+                                        step="0.01"
+                                        min="0"
+                                        placeholder="0.00"
+                                        value={v.price ?? ''}
+                                        onChange={(e) => {
+                                          const nextPrice = e.target.value as any;
+                                          setVariants((prev) =>
+                                            prev.map((item, i) =>
+                                              i === idx ? { ...item, price: nextPrice } : item
+                                            )
+                                          );
+                                        }}
+                                        className="no-spinner w-full h-8 pl-6 pr-2 text-xs text-[#202223] bg-white border border-[#c9cccf] rounded-lg focus:outline-none focus:border-[#1a1a1a] tabular-nums"
+                                      />
+                                    </div>
+                                  </td>
+                                  <td
+                                    className="py-2 px-3 w-28"
+                                    onClick={(e) => e.stopPropagation()}
+                                  >
+                                    <div className="relative">
+                                      <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-xs text-[#202223]">
+                                        $
+                                      </span>
+                                      <input
+                                        type="number"
+                                        step="0.01"
+                                        min="0"
+                                        placeholder="0.00"
+                                        value={v.compareAtPrice ?? ''}
+                                        onChange={(e) => {
+                                          const nextCompare =
+                                            e.target.value === '' ? null : parseFloat(e.target.value);
+                                          setVariants((prev) =>
+                                            prev.map((item, i) =>
+                                              i === idx ? { ...item, compareAtPrice: nextCompare } : item
+                                            )
+                                          );
+                                        }}
+                                        className="no-spinner w-full h-8 pl-6 pr-2 text-xs text-[#202223] bg-white border border-[#c9cccf] rounded-lg focus:outline-none focus:border-[#1a1a1a] tabular-nums"
+                                      />
+                                    </div>
+                                  </td>
+                                  <td
+                                    className="py-2.5 px-3"
+                                    onClick={(e) => e.stopPropagation()}
+                                  >
+                                    {renderToggle(
+                                      (v.status || 'ACTIVE') === 'ACTIVE',
+                                      (next) =>
+                                        setVariants((prev) =>
+                                          prev.map((item, i) =>
+                                            i === idx
+                                              ? { ...item, status: next ? 'ACTIVE' : 'DISABLED' }
+                                              : item
+                                          )
+                                        ),
+                                      (v.status || 'ACTIVE') === 'ACTIVE' ? 'Active' : 'Disabled'
+                                    )}
+                                  </td>
+                                  <td
+                                    className="py-2.5 px-3"
+                                    onClick={(e) => e.stopPropagation()}
+                                  >
+                                    {renderToggle(
+                                      v.trackInventory ?? true,
+                                      (next) =>
+                                        setVariants((prev) =>
+                                          prev.map((item, i) =>
+                                            i === idx ? { ...item, trackInventory: next } : item
+                                          )
+                                        ),
+                                      ''
+                                    )}
+                                  </td>
+                                  <td
+                                    className="py-2 px-3 w-24"
+                                    onClick={(e) => e.stopPropagation()}
+                                  >
+                                    {(v.trackInventory ?? true) ? (
+                                      (() => {
+                                        const defaultLocId =
+                                          locations.find((l) => l.isDefault)?.id ||
+                                          locations[0]?.id ||
+                                          '';
+                                        const activeLocId = tableLocationId || defaultLocId;
+                                        const displayedQty: number | string =
+                                          locations.length > 0 && activeLocId
+                                            ? (() => {
+                                              const found = v.locationInventory?.find(
+                                                (li) => li.locationId === activeLocId
+                                              );
+                                              if (found !== undefined) {
+                                                return found.available ?? '';
+                                              }
+                                              return activeLocId === defaultLocId
+                                                ? (v.inventoryQuantity ?? '')
+                                                : '';
+                                            })()
+                                            : (v.inventoryQuantity ?? '');
+                                        const displayedQtyNum = Math.max(0, Number(displayedQty) || 0);
+
+                                        const updateQty = (nextQty: number | string) => {
+                                          const nextEntry: any =
+                                            nextQty === ''
+                                              ? ''
+                                              : Math.max(0, parseInt(String(nextQty), 10) || 0);
+                                          setVariants((prev) =>
+                                            prev.map((item, i) => {
+                                              if (i !== idx) return item;
+                                              if (locations.length > 0 && activeLocId) {
+                                                const nextLevels = locations.map((l) => {
+                                                  if (l.id === activeLocId) {
+                                                    return { locationId: l.id, available: nextEntry };
+                                                  }
+                                                  const found = item.locationInventory?.find(
+                                                    (li) => li.locationId === l.id
+                                                  );
+                                                  if (found !== undefined) {
+                                                    return {
+                                                      locationId: l.id,
+                                                      available: found.available ?? '',
+                                                    };
+                                                  }
+                                                  return {
+                                                    locationId: l.id,
+                                                    available:
+                                                      l.id === defaultLocId
+                                                        ? Math.max(0, Number(item.inventoryQuantity) || 0)
+                                                        : 0,
+                                                  };
+                                                });
+                                                return {
+                                                  ...item,
+                                                  locationInventory: nextLevels,
+                                                  inventoryQuantity: nextLevels.reduce(
+                                                    (s, li) => s + Math.max(0, Number(li.available) || 0),
+                                                    0
+                                                  ),
+                                                };
+                                              }
+                                              return { ...item, inventoryQuantity: nextEntry };
+                                            })
+                                          );
+                                        };
+                                        return (
+                                          <input
+                                            type="number"
+                                            step="1"
+                                            min="0"
+                                            placeholder="0"
+                                            value={displayedQty}
+                                            onKeyDown={(e) => {
+                                              if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+                                                e.preventDefault();
+                                                updateQty(
+                                                  displayedQtyNum + (e.key === 'ArrowUp' ? 1 : -1)
+                                                );
+                                              }
+                                            }}
+                                            onChange={(e) =>
+                                              updateQty(
+                                                e.target.value === ''
+                                                  ? ''
+                                                  : parseInt(e.target.value, 10) || 0
+                                              )
+                                            }
+                                            className="no-spinner w-full h-8 px-2.5 text-xs text-right text-[#202223] bg-white border border-[#c9cccf] rounded-lg focus:outline-none focus:border-[#1a1a1a] tabular-nums"
+                                          />
+                                        );
+                                      })()
+                                    ) : (
+                                      <span className="text-[11px] text-[#8c9196]">Not tracked</span>
+                                    )}
+                                  </td>
+                                  <td
+                                    className="py-2 px-3 text-right"
+                                    onClick={(e) => e.stopPropagation()}
+                                  >
+                                    <button
+                                      type="button"
+                                      onClick={() => openVariantModal(idx)}
+                                      aria-label="Edit variant"
+                                      title="Edit variant"
+                                      className="inline-flex items-center justify-center w-7 h-7 rounded-lg text-[#6d7175] hover:text-[#202223] hover:bg-[#f1f2f3] transition-colors cursor-pointer"
+                                    >
+                                      <Pencil className="w-3.5 h-3.5" />
+                                    </button>
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
                       </div>
                     </div>
                   )}
-                </div>
-
-                <div className="border border-[#e1e3e5] rounded-xl overflow-x-auto bg-white">
-                  <table className="w-full text-left text-xs border-collapse">
-                    <thead className="bg-[#fcfcfc] text-[#6d7175] font-semibold border-b border-[#e1e3e5]">
-                      <tr>
-                        <th className="py-2.5 px-3 w-8">
-                          <input
-                            type="checkbox"
-                            checked={
-                              selectedVariantIndices.length === variants.length &&
-                              variants.length > 0
-                            }
-                            onChange={handleSelectAllVariants}
-                            className="w-3.5 h-3.5 rounded text-neutral-900"
-                          />
-                        </th>
-                        {selectedVariantIndices.length > 0 ? (
-                          <th colSpan={7} className="py-1.5 px-3 font-normal">
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="text-xs font-semibold text-[#202223]">
-                                {selectedVariantIndices.length} selected
-                              </span>
-                              <button
-                                ref={bulkButtonRef}
-                                type="button"
-                                onClick={() => {
-                                  if (!bulkMenuOpen && bulkButtonRef.current) {
-                                    const rect = bulkButtonRef.current.getBoundingClientRect();
-                                    setBulkMenuPos({
-                                      top: rect.bottom + 6,
-                                      right: window.innerWidth - rect.right,
-                                    });
-                                  }
-                                  setBulkMenuOpen((prev) => !prev);
-                                }}
-                                className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-lg border border-[#d2d5d8] bg-white hover:bg-[#f6f6f7] text-xs font-medium text-[#202223] transition-colors cursor-pointer"
-                              >
-                                <span>Bulk edit</span>
-                                <ChevronDown className="w-3.5 h-3.5 text-[#6d7175]" />
-                              </button>
-                            </div>
-                          </th>
-                        ) : (
-                          <>
-                            <th className="py-2.5 px-3">Variant</th>
-                            <th className="py-2.5 px-3">Price</th>
-                            <th className="py-2.5 px-3">Compare at</th>
-                            <th className="py-2.5 px-3">Status</th>
-                            <th className="py-2.5 px-3">Track qty</th>
-                            <th className="py-2.5 px-3 w-28">Available</th>
-                            <th className="py-2.5 px-3 text-right">Action</th>
-                          </>
-                        )}
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-[#e1e3e5]">
-                      {variants.map((v, idx) => {
-                        const isSelected = selectedVariantIndices.includes(idx);
-                        const thumb = v.image || featuredImage || images[0]?.url || '';
-                        return (
-                          <tr
-                            key={v.id || v.title || idx}
-                            onClick={() => openVariantModal(idx)}
-                            className={`hover:bg-[#f6f6f7]/70 transition-colors cursor-pointer ${isSelected ? 'bg-neutral-50' : ''
-                              }`}
-                          >
-                            <td
-                              className="py-2.5 px-3"
-                              onClick={(e) => e.stopPropagation()}
-                            >
-                              <input
-                                type="checkbox"
-                                checked={isSelected}
-                                onChange={() => handleToggleVariantSelect(idx)}
-                                className="w-3.5 h-3.5 rounded text-neutral-900"
-                              />
-                            </td>
-                            <td className="py-2.5 px-3 font-semibold text-[#202223]">
-                              <div className="flex items-center gap-2.5">
-                                <div className="w-8 h-8 relative rounded-md border border-[#e1e3e5] bg-[#f9fafb] overflow-hidden shrink-0 flex items-center justify-center">
-                                  {thumb ? (
-                                    <Image
-                                      src={thumb}
-                                      alt={v.title}
-                                      fill
-                                      sizes="32px"
-                                      className="object-cover"
-                                    />
-                                  ) : (
-                                    <ImageIcon className="w-3.5 h-3.5 text-[#8c9196]" />
-                                  )}
-                                </div>
-                                <div className="flex items-center gap-1.5 flex-wrap">
-                                  <span>{v.title}</span>
-                                  {v.status === 'DISABLED' && (
-                                    <span className="px-1.5 py-0.5 rounded bg-[#f1f2f3] text-[#6d7175] text-[10px] font-medium">
-                                      Disabled
-                                    </span>
-                                  )}
-                                </div>
-                              </div>
-                            </td>
-                            <td
-                              className="py-2 px-3 w-28"
-                              onClick={(e) => e.stopPropagation()}
-                            >
-                              <div className="relative">
-                                <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-xs text-[#202223]">
-                                  $
-                                </span>
-                                <input
-                                  type="number"
-                                  step="0.01"
-                                  min="0"
-                                  value={v.price ?? 0}
-                                  onChange={(e) => {
-                                    const nextPrice = parseFloat(e.target.value) || 0;
-                                    setVariants((prev) =>
-                                      prev.map((item, i) =>
-                                        i === idx ? { ...item, price: nextPrice } : item
-                                      )
-                                    );
-                                  }}
-                                  className="no-spinner w-full h-8 pl-6 pr-2 text-xs text-[#202223] bg-white border border-[#c9cccf] rounded-lg focus:outline-none focus:border-[#1a1a1a] tabular-nums"
-                                />
-                              </div>
-                            </td>
-                            <td
-                              className="py-2 px-3 w-28"
-                              onClick={(e) => e.stopPropagation()}
-                            >
-                              <div className="relative">
-                                <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-xs text-[#202223]">
-                                  $
-                                </span>
-                                <input
-                                  type="number"
-                                  step="0.01"
-                                  min="0"
-                                  placeholder="0.00"
-                                  value={v.compareAtPrice ?? ''}
-                                  onChange={(e) => {
-                                    const nextCompare =
-                                      e.target.value === '' ? null : parseFloat(e.target.value);
-                                    setVariants((prev) =>
-                                      prev.map((item, i) =>
-                                        i === idx ? { ...item, compareAtPrice: nextCompare } : item
-                                      )
-                                    );
-                                  }}
-                                  className="no-spinner w-full h-8 pl-6 pr-2 text-xs text-[#202223] bg-white border border-[#c9cccf] rounded-lg focus:outline-none focus:border-[#1a1a1a] tabular-nums"
-                                />
-                              </div>
-                            </td>
-                            <td
-                              className="py-2.5 px-3"
-                              onClick={(e) => e.stopPropagation()}
-                            >
-                              {renderToggle(
-                                (v.status || 'ACTIVE') === 'ACTIVE',
-                                (next) =>
-                                  setVariants((prev) =>
-                                    prev.map((item, i) =>
-                                      i === idx
-                                        ? { ...item, status: next ? 'ACTIVE' : 'DISABLED' }
-                                        : item
-                                    )
-                                  ),
-                                (v.status || 'ACTIVE') === 'ACTIVE' ? 'Active' : 'Disabled'
-                              )}
-                            </td>
-                            <td
-                              className="py-2.5 px-3"
-                              onClick={(e) => e.stopPropagation()}
-                            >
-                              {renderToggle(
-                                v.trackInventory ?? true,
-                                (next) =>
-                                  setVariants((prev) =>
-                                    prev.map((item, i) =>
-                                      i === idx ? { ...item, trackInventory: next } : item
-                                    )
-                                  ),
-                                ''
-                              )}
-                            </td>
-                            <td
-                              className="py-2 px-3 w-24"
-                              onClick={(e) => e.stopPropagation()}
-                            >
-                              {(v.trackInventory ?? true) ? (
-                                (() => {
-                                const defaultLocId =
-                                  locations.find((l) => l.isDefault)?.id ||
-                                  locations[0]?.id ||
-                                  '';
-                                const activeLocId = tableLocationId || defaultLocId;
-                                const displayedQty =
-                                  locations.length > 0 && activeLocId
-                                    ? (() => {
-                                        const found = v.locationInventory?.find(
-                                          (li) => li.locationId === activeLocId
-                                        );
-                                        if (found !== undefined) {
-                                          return Number(found.available) || 0;
-                                        }
-                                        return activeLocId === defaultLocId
-                                          ? (v.inventoryQuantity ?? 0)
-                                          : 0;
-                                      })()
-                                    : (v.inventoryQuantity ?? 0);
-
-                                const updateQty = (nextQty: number) => {
-                                  const clamped = Math.max(0, nextQty);
-                                  setVariants((prev) =>
-                                    prev.map((item, i) => {
-                                      if (i !== idx) return item;
-                                      if (locations.length > 0 && activeLocId) {
-                                        const nextLevels = locations.map((l) => {
-                                          if (l.id === activeLocId) {
-                                            return { locationId: l.id, available: clamped };
-                                          }
-                                          const found = item.locationInventory?.find(
-                                            (li) => li.locationId === l.id
-                                          );
-                                          if (found !== undefined) {
-                                            return {
-                                              locationId: l.id,
-                                              available: Number(found.available) || 0,
-                                            };
-                                          }
-                                          return {
-                                            locationId: l.id,
-                                            available:
-                                              l.id === defaultLocId
-                                                ? Number(item.inventoryQuantity) || 0
-                                                : 0,
-                                          };
-                                        });
-                                        return {
-                                          ...item,
-                                          locationInventory: nextLevels,
-                                          inventoryQuantity: nextLevels.reduce(
-                                            (s, li) => s + li.available,
-                                            0
-                                          ),
-                                        };
-                                      }
-                                      return { ...item, inventoryQuantity: clamped };
-                                    })
-                                  );
-                                };
-                                return (
-                                  <input
-                                    type="number"
-                                    step="1"
-                                    min="0"
-                                    value={displayedQty}
-                                    onKeyDown={(e) => {
-                                      if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
-                                        e.preventDefault();
-                                        updateQty(
-                                          displayedQty + (e.key === 'ArrowUp' ? 1 : -1)
-                                        );
-                                      }
-                                    }}
-                                    onChange={(e) =>
-                                      updateQty(parseInt(e.target.value, 10) || 0)
-                                    }
-                                    className="no-spinner w-full h-8 px-2.5 text-xs text-right text-[#202223] bg-white border border-[#c9cccf] rounded-lg focus:outline-none focus:border-[#1a1a1a] tabular-nums"
-                                  />
-                                );
-                              })()
-                              ) : (
-                                <span className="text-[11px] text-[#8c9196]">Not tracked</span>
-                              )}
-                            </td>
-                            <td
-                              className="py-2 px-3 text-right"
-                              onClick={(e) => e.stopPropagation()}
-                            >
-                              <button
-                                type="button"
-                                onClick={() => openVariantModal(idx)}
-                                aria-label="Edit variant"
-                                title="Edit variant"
-                                className="inline-flex items-center justify-center w-7 h-7 rounded-lg text-[#6d7175] hover:text-[#202223] hover:bg-[#f1f2f3] transition-colors cursor-pointer"
-                              >
-                                <Pencil className="w-3.5 h-3.5" />
-                              </button>
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            )}
-          </>
+                </>
               )}
-        </div >
-      </AdminCard >
+            </div >
+          </AdminCard >
 
-      {/* Card 8: Custom Metafields */}
-      <AdminCard
-        title={
-          <div className="flex items-center gap-1.5 text-sm font-semibold text-[#202223]">
-            <span>Custom metafields</span>
-            <button
-              type="button"
-              aria-label="Custom metafields info"
-              onMouseEnter={(e) => {
-                const rect = e.currentTarget.getBoundingClientRect();
-                const below = rect.top < 70;
-                setPriceTooltip({
-                  text: 'Add custom fields (text, description, image, color, date, number) and choose where to display them on the product.',
-                  top: below ? rect.bottom + 10 : rect.top - 10,
-                  left: rect.left + rect.width / 2,
-                  below,
-                });
-              }}
-              onMouseLeave={() => setPriceTooltip(null)}
-              className="text-[#8c9196] hover:text-[#1a1a1a] cursor-help transition-colors inline-flex items-center"
-            >
-              <HelpCircle className="w-3.5 h-3.5" />
-            </button>
-          </div>
-        }
-        plainHeader
-        actions={
-          <AdminButton
-            size="sm"
-            variant="secondary"
-            icon={<Plus className="w-3.5 h-3.5" />}
-            onClick={handleAddMetafield}
-          >
-            Add metafield
-          </AdminButton>
-        }
-      >
-        {(() => {
-          const unusedStoreMetafields = availableMetafields.filter(
-            (am) => !metafields.some((m) => m.key.toLowerCase() === am.key.toLowerCase())
-          );
-          return (
-            <div className="space-y-3">
-              <input
-                ref={metafieldFileRef}
-                type="file"
-                accept="image/*"
-                onChange={handleMetafieldImageUpload}
-                className="hidden"
-              />
-              {unusedStoreMetafields.length > 0 && (
-                <div className="flex flex-wrap items-center gap-1.5 pb-2 border-b border-[#f1f2f4]">
-                  <span className="text-[11px] font-medium text-[#6d7175] mr-1">
-                    Existing:
-                  </span>
-                  {unusedStoreMetafields.map((am) => {
-                    const label = am.key
-                      .replace(/_/g, ' ')
-                      .replace(/\b\w/g, (c) => c.toUpperCase());
-                    return (
-                      <button
-                        key={am.key}
-                        type="button"
-                        onClick={() =>
-                          setMetafields((prev) => [
-                            ...prev,
-                            {
-                              namespace: 'custom',
-                              key: am.key,
-                              type: am.type || 'single_line_text_field',
-                              value: am.type === 'boolean' ? 'false' : '',
-                            },
-                          ])
-                        }
-                        className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-[#d2d5d8] bg-white hover:bg-[#f6f6f7] text-[11px] font-medium text-[#202223] transition-colors cursor-pointer"
-                      >
-                        <Plus className="w-3 h-3 text-[#6d7175]" />
-                        <span>{label}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-
-              {metafields.length === 0 ? (
-                <p className="text-xs text-[#6d7175]">No custom metafields added.</p>
-              ) : (
-                <div className="space-y-3">
-              {metafields.map((mf, idx) => {
-                const mfType = mf.type || 'single_line_text_field';
-                const displayTitle = mf.key
-                  ? mf.key
-                    .replace(/_/g, ' ')
-                    .replace(/\b\w/g, (c) => c.toUpperCase())
-                  : '';
-                return (
-                  <div
-                    key={idx}
-                    className="p-4 bg-[#fcfcfc] border border-[#e1e3e5] rounded-xl space-y-3"
-                  >
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                      {/* Metafield Title */}
-                      <div className="space-y-1">
-                        <label className="block text-[11px] font-semibold text-[#6d7175]">
-                          Metafield title
-                        </label>
-                        <input
-                          type="text"
-                          placeholder="e.g. Care Instructions"
-                          defaultValue={displayTitle}
-                          onChange={(e) => {
-                            const slugKey = e.target.value
-                              .toLowerCase()
-                              .trim()
-                              .replace(/[^a-z0-9]+/g, '_')
-                              .replace(/^_+|_+$/g, '');
-                            const updated = [...metafields];
-                            updated[idx].key = slugKey;
-                            setMetafields(updated);
-                          }}
-                          className="w-full px-2.5 py-1.5 bg-white text-xs border border-[#c9cccf] rounded-lg focus:outline-none focus:border-[#1a1a1a]"
-                        />
-                      </div>
-
-                      {/* Metafield Key */}
-                      <div className="space-y-1">
-                        <label className="block text-[11px] font-semibold text-[#6d7175]">
-                          Metafield key
-                        </label>
-                        <input
-                          type="text"
-                          placeholder="e.g. care_instructions"
-                          value={mf.key}
-                          onChange={(e) => {
-                            const updated = [...metafields];
-                            updated[idx].key = e.target.value;
-                            setMetafields(updated);
-                          }}
-                          className="w-full px-2.5 py-1.5 bg-white text-xs font-mono border border-[#c9cccf] rounded-lg focus:outline-none focus:border-[#1a1a1a]"
-                        />
-                      </div>
-
-                      {/* Field Type Dropdown + Remove */}
-                      <div className="space-y-1">
-                        <label className="block text-[11px] font-semibold text-[#6d7175]">
-                          Field type
-                        </label>
-                        <div className="flex items-center gap-1.5">
-                          <div className="relative flex-1">
-                            <select
-                              value={mfType}
-                              onChange={(e) => {
-                                const updated = [...metafields];
-                                updated[idx].type = e.target.value;
-                                if (e.target.value === 'boolean' && updated[idx].value !== 'true' && updated[idx].value !== 'false') {
-                                  updated[idx].value = 'false';
-                                }
-                                setMetafields(updated);
-                              }}
-                              className="w-full appearance-none bg-white border border-[#c9cccf] rounded-lg pl-2.5 pr-7 py-1.5 text-xs text-[#202223] focus:outline-none focus:border-[#1a1a1a] cursor-pointer"
-                            >
-                              <option value="single_line_text_field">Single line text</option>
-                              <option value="multi_line_text_field">Description / Multi-line</option>
-                              <option value="image">Image</option>
-                              <option value="number_integer">Number (Integer)</option>
-                              <option value="number_decimal">Number (Decimal)</option>
-                              <option value="boolean">True / False</option>
-                              <option value="color">Color</option>
-                              <option value="date">Date</option>
-                              <option value="url">URL / Link</option>
-                            </select>
-                            <ChevronDown className="w-3.5 h-3.5 text-[#6d7175] absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => handleRemoveMetafield(idx)}
-                            title="Remove metafield"
-                            className="p-1.5 rounded-lg text-[#6d7175] hover:text-red-600 hover:bg-red-50 transition-colors cursor-pointer shrink-0"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Dynamic Value Input based on selected Field Type */}
-                    <div className="space-y-1">
-                      <label className="block text-[11px] font-semibold text-[#6d7175]">
-                        Value
-                      </label>
-                      {mfType === 'multi_line_text_field' ? (
-                        <textarea
-                          rows={3}
-                          placeholder="Enter detailed description..."
-                          value={mf.value}
-                          onChange={(e) => {
-                            const updated = [...metafields];
-                            updated[idx].value = e.target.value;
-                            setMetafields(updated);
-                          }}
-                          className="w-full px-3 py-2 bg-white text-xs border border-[#c9cccf] rounded-lg focus:outline-none focus:border-[#1a1a1a]"
-                        />
-                      ) : mfType === 'image' ? (
-                        <div className="flex flex-wrap items-center gap-3">
-                          <div className="w-14 h-14 rounded-xl border border-[#d2d5d8] bg-white overflow-hidden relative shrink-0 flex items-center justify-center">
-                            {mf.value ? (
-                              <Image
-                                src={mf.value}
-                                alt={mf.key || 'Metafield image'}
-                                fill
-                                sizes="56px"
-                                className="object-cover"
-                              />
-                            ) : (
-                              <ImageIcon className="w-5 h-5 text-[#8c9196]" />
-                            )}
-                          </div>
-                          <div className="flex flex-wrap items-center gap-2">
-                            <button
-                              type="button"
-                              disabled={metafieldUploadingIdx === idx}
-                              onClick={() => {
-                                metafieldUploadTargetRef.current = idx;
-                                metafieldFileRef.current?.click();
-                              }}
-                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#d2d5d8] bg-white hover:bg-[#f6f6f7] text-xs font-medium text-[#202223] disabled:opacity-50 cursor-pointer"
-                            >
-                              <Upload className="w-3.5 h-3.5 text-[#6d7175]" />
-                              {metafieldUploadingIdx === idx
-                                ? 'Uploading...'
-                                : mf.value
-                                  ? 'Change image'
-                                  : 'Upload image'}
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => openMediaLibraryModal(idx)}
-                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#d2d5d8] bg-white hover:bg-[#f6f6f7] text-xs font-medium text-[#202223] cursor-pointer"
-                            >
-                              <ImageIcon className="w-3.5 h-3.5 text-[#6d7175]" />
-                              Select from media
-                            </button>
-                            {mf.value && (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  const updated = [...metafields];
-                                  updated[idx].value = '';
-                                  setMetafields(updated);
-                                }}
-                                className="px-2.5 py-1.5 rounded-lg border border-[#d2d5d8] bg-white hover:bg-[#f6f6f7] text-xs font-medium text-[#6d7175] hover:text-[#202223] cursor-pointer"
-                              >
-                                Remove
-                              </button>
-                            )}
-                          </div>
-                        </div>
-                      ) : mfType === 'boolean' ? (
-                        <div className="relative w-40">
-                          <select
-                            value={mf.value === 'true' ? 'true' : 'false'}
-                            onChange={(e) => {
-                              const updated = [...metafields];
-                              updated[idx].value = e.target.value;
-                              setMetafields(updated);
-                            }}
-                            className="w-full appearance-none bg-white border border-[#c9cccf] rounded-lg pl-3 pr-8 py-1.5 text-xs text-[#202223] focus:outline-none focus:border-[#1a1a1a] cursor-pointer"
-                          >
-                            <option value="true">True</option>
-                            <option value="false">False</option>
-                          </select>
-                          <ChevronDown className="w-3.5 h-3.5 text-[#6d7175] absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                        </div>
-                      ) : mfType === 'color' ? (
-                        <div className="flex items-center gap-2">
-                          <input
-                            type="color"
-                            value={/^#[0-9a-fA-F]{6}$/.test(mf.value) ? mf.value : '#000000'}
-                            onChange={(e) => {
-                              const updated = [...metafields];
-                              updated[idx].value = e.target.value;
-                              setMetafields(updated);
-                            }}
-                            className="w-9 h-8 p-0.5 border border-[#c9cccf] rounded-lg bg-white cursor-pointer"
-                          />
-                          <input
-                            type="text"
-                            placeholder="#000000"
-                            value={mf.value}
-                            onChange={(e) => {
-                              const updated = [...metafields];
-                              updated[idx].value = e.target.value;
-                              setMetafields(updated);
-                            }}
-                            className="w-36 px-3 py-1.5 bg-white text-xs font-mono border border-[#c9cccf] rounded-lg focus:outline-none focus:border-[#1a1a1a]"
-                          />
-                        </div>
-                      ) : (
-                        <input
-                          type={
-                            mfType === 'number_integer' || mfType === 'number_decimal'
-                              ? 'number'
-                              : mfType === 'date'
-                                ? 'date'
-                                : mfType === 'url'
-                                  ? 'url'
-                                  : 'text'
-                          }
-                          step={mfType === 'number_decimal' ? 'any' : mfType === 'number_integer' ? '1' : undefined}
-                          placeholder={
-                            mfType === 'url'
-                              ? 'https://...'
-                              : mfType === 'number_integer' || mfType === 'number_decimal'
-                                ? '0'
-                                : 'Enter value...'
-                          }
-                          value={mf.value}
-                          onChange={(e) => {
-                            const updated = [...metafields];
-                            updated[idx].value = e.target.value;
-                            setMetafields(updated);
-                          }}
-                          className="w-full px-3 py-1.5 bg-white text-xs border border-[#c9cccf] rounded-lg focus:outline-none focus:border-[#1a1a1a]"
-                        />
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
-                </div>
-              )}
-            </div>
-          );
-        })()}
-      </AdminCard>
-    </div >
-
-  {/* Right Column: Sticky Sidebar Organization */ }
-  < div className="lg:col-span-4 lg:sticky lg:top-6 space-y-5" >
-    {/* Card: Status & Publishing */}
-    <AdminCard
-      plainHeader
-      title={
-        <div className="flex items-center gap-1.5 text-sm font-semibold text-[#202223]">
-          <span>Status</span>
-          <button
-            type="button"
-            aria-label="Status info"
-            onMouseEnter={(e) => {
-              const rect = e.currentTarget.getBoundingClientRect();
-              const text =
-                status === 'ACTIVE'
-                  ? 'Active products are visible in your online store.'
-                  : status === 'DRAFT'
-                    ? 'Draft products are hidden from customers.'
-                    : 'Archived products are hidden and inactive.';
-              const below = rect.top < 70;
-              setPriceTooltip({
-                text,
-                top: below ? rect.bottom + 10 : rect.top - 10,
-                left: rect.left + rect.width / 2,
-                below,
-              });
-            }}
-            onMouseLeave={() => setPriceTooltip(null)}
-            className="text-[#8c9196] hover:text-[#1a1a1a] cursor-help transition-colors inline-flex items-center"
-          >
-            <HelpCircle className="w-3.5 h-3.5" />
-          </button>
-        </div>
-      }
-    >
-      <div className="relative">
-        <AdminSelect
-          value={status}
-          onChange={(e) => setStatus(e.target.value as any)}
-          className="appearance-none pr-8"
-        >
-          <option value="ACTIVE">Active</option>
-          <option value="DRAFT">Draft</option>
-          <option value="ARCHIVED">Archived</option>
-        </AdminSelect>
-        <ChevronDown className="w-3.5 h-3.5 text-[#6d7175] absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-      </div>
-    </AdminCard>
-
-    {/* Card: Organization */}
-    <AdminCard title="Product organization" plainHeader>
-      <div className="space-y-4">
-        {/* Vendor (Searchable & Creatable Dropdown) */}
-        <AdminFormField label="Vendor">
-          <div className="relative">
-            <input
-              ref={vendorInputRef}
-              type="text"
-              value={vendor}
-              onFocus={() => {
-                if (vendorInputRef.current) {
-                  const rect = vendorInputRef.current.getBoundingClientRect();
-                  setVendorMenuPos({
-                    top: rect.bottom + 4,
-                    left: rect.left,
-                    width: rect.width,
-                  });
-                }
-                setVendorDropdownOpen(true);
-              }}
-              onChange={(e) => {
-                setVendor(e.target.value);
-                if (!vendorDropdownOpen && vendorInputRef.current) {
-                  const rect = vendorInputRef.current.getBoundingClientRect();
-                  setVendorMenuPos({
-                    top: rect.bottom + 4,
-                    left: rect.left,
-                    width: rect.width,
-                  });
-                  setVendorDropdownOpen(true);
-                }
-              }}
-              placeholder="Select or add vendor..."
-              className="w-full bg-white text-xs sm:text-sm text-[#202223] placeholder:text-[#8c9196] border border-[#c9cccf] hover:border-[#a0a4a8] focus:outline-none focus:ring-2 focus:ring-neutral-900 focus:border-neutral-900 rounded-lg py-2 pl-3 pr-12 transition-colors"
-            />
-            <div className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-1">
-              {vendor && (
+          {/* Card 8: Custom Metafields */}
+          <AdminCard
+            title={
+              <div className="flex items-center gap-1.5 text-sm font-semibold text-[#202223]">
+                <span>Custom metafields</span>
                 <button
                   type="button"
-                  onClick={() => {
-                    setVendor('');
-                    vendorInputRef.current?.focus();
-                  }}
-                  aria-label="Clear vendor"
-                  className="p-0.5 text-[#8c9196] hover:text-[#202223] cursor-pointer"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => {
-                  if (!vendorDropdownOpen && vendorInputRef.current) {
-                    const rect = vendorInputRef.current.getBoundingClientRect();
-                    setVendorMenuPos({
-                      top: rect.bottom + 4,
-                      left: rect.left,
-                      width: rect.width,
+                  aria-label="Custom metafields info"
+                  onMouseEnter={(e) => {
+                    const rect = e.currentTarget.getBoundingClientRect();
+                    const below = rect.top < 70;
+                    setPriceTooltip({
+                      text: 'Add custom fields (text, description, image, color, date, number) and choose where to display them on the product.',
+                      top: below ? rect.bottom + 10 : rect.top - 10,
+                      left: rect.left + rect.width / 2,
+                      below,
                     });
-                  }
-                  setVendorDropdownOpen((prev) => !prev);
-                }}
-                aria-label="Toggle vendor list"
-                className="p-0.5 text-[#6d7175] hover:text-[#202223] cursor-pointer"
+                  }}
+                  onMouseLeave={() => setPriceTooltip(null)}
+                  className="text-[#8c9196] hover:text-[#1a1a1a] cursor-help transition-colors inline-flex items-center"
+                >
+                  <HelpCircle className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            }
+            plainHeader
+            actions={
+              <Link
+                href="/admin/settings?tab=metafields"
+                className="text-xs font-medium text-[#005bd3] hover:underline"
               >
-                <ChevronDown className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          </div>
-        </AdminFormField>
-
-        {/* Collections (Shopify-style pill box + searchable popover) */}
-        <div className="space-y-1.5">
-          <div className="flex items-center justify-between">
-            <label className="block text-xs font-semibold text-[#202223]">Collections</label>
-            <button
-              type="button"
-              onClick={() => {
-                if (collectionsBoxRef.current) {
-                  const rect = collectionsBoxRef.current.getBoundingClientRect();
-                  setCollectionsMenuPos({
-                    top: rect.bottom + 4,
-                    left: rect.left,
-                    width: rect.width,
-                  });
-                }
-                setCollectionsOpen((prev) => !prev);
-              }}
-              aria-label="Add or select collections"
-              title="Add or select collections"
-              className="text-[#6d7175] hover:text-[#202223] cursor-pointer"
-            >
-              <PlusCircle className="w-4 h-4" />
-            </button>
-          </div>
-          <div
-            ref={collectionsBoxRef}
-            onClick={() => {
-              if (collectionsBoxRef.current) {
-                const rect = collectionsBoxRef.current.getBoundingClientRect();
-                setCollectionsMenuPos({
-                  top: rect.bottom + 4,
-                  left: rect.left,
-                  width: rect.width,
-                });
-              }
-              setCollectionsOpen(true);
-            }}
-            className="min-h-[38px] rounded-xl border border-[#c9cccf] hover:border-[#8c9196] bg-white px-2.5 py-1.5 flex flex-wrap items-center gap-1.5 cursor-pointer transition-colors"
+                Manage in Settings
+              </Link>
+            }
           >
-            {selectedCollections.length === 0 ? (
-              <span className="text-xs text-[#8c9196] px-0.5">Select collections...</span>
-            ) : (
-              selectedCollections.map((colId) => {
-                const col = collectionsList.find((c: any) => c.id === colId);
-                if (!col) return null;
-                return (
-                  <span
-                    key={col.id}
-                    className="inline-flex items-center gap-1.5 bg-[#f1f2f4] text-[#202223] text-xs font-medium px-2.5 py-1 rounded-lg"
-                  >
-                    <span>{col.title}</span>
+            {(() => {
+              const unusedStoreMetafields = availableMetafields.filter(
+                (am) => !metafields.some((m) => m.key.toLowerCase() === am.key.toLowerCase())
+              );
+              const typeLabels: Record<string, string> = {
+                single_line_text_field: 'Single line text',
+                multi_line_text_field: 'Description',
+                image: 'Image',
+                number_integer: 'Integer',
+                number_decimal: 'Decimal',
+                boolean: 'True / False',
+                color: 'Color',
+                date: 'Date',
+                url: 'URL',
+              };
+              return (
+                <div className="space-y-4">
+                  <input
+                    ref={metafieldFileRef}
+                    type="file"
+                    accept="image/*"
+                    onChange={handleMetafieldImageUpload}
+                    className="hidden"
+                  />
+                  {unusedStoreMetafields.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-2 pb-3 border-b border-[#f1f2f4]">
+                      <span className="text-xs font-medium text-[#6d7175]">
+                        Add to product:
+                      </span>
+                      {unusedStoreMetafields.map((am: any) => {
+                        const label =
+                          am.title ||
+                          am.key
+                            .replace(/_/g, ' ')
+                            .replace(/\b\w/g, (c: string) => c.toUpperCase());
+                        return (
+                          <button
+                            key={am.key}
+                            type="button"
+                            onClick={() =>
+                              setMetafields((prev) => [
+                                ...prev,
+                                {
+                                  namespace: 'custom',
+                                  key: am.key,
+                                  type: am.type || 'single_line_text_field',
+                                  value: am.type === 'boolean' ? 'false' : '',
+                                },
+                              ])
+                            }
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-[#d2d5d8] bg-white hover:bg-[#f6f6f7] text-xs font-medium text-[#202223] transition-colors cursor-pointer"
+                          >
+                            <Plus className="w-3 h-3 text-[#6d7175]" />
+                            <span>{label}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  {metafields.length === 0 ? (
+                    <p className="text-xs text-[#6d7175]">
+                      {availableMetafields.length === 0
+                        ? 'No metafields configured yet. Add metafield definitions in Settings.'
+                        : 'No metafields added to this product. Select one above to add it.'}
+                    </p>
+                  ) : (
+                    <div className="divide-y divide-[#e1e3e5]">
+                      {metafields.map((mf, idx) => {
+                        const mfType = mf.type || 'single_line_text_field';
+                        const matchedDef: any = availableMetafields.find(
+                          (am) => am.key.toLowerCase() === (mf.key || '').toLowerCase()
+                        );
+                        const displayTitle =
+                          matchedDef?.title ||
+                          (mf.key
+                            ? mf.key
+                                .replace(/_/g, ' ')
+                                .replace(/\b\w/g, (c) => c.toUpperCase())
+                            : 'Metafield');
+                        return (
+                          <div
+                            key={mf.key || idx}
+                            className={idx === 0 ? 'pb-4 space-y-2' : 'py-4 space-y-2'}
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <div className="flex items-center gap-2">
+                                <span className="text-xs font-semibold text-[#202223]">
+                                  {displayTitle} <span className="text-[#d72c0d]">*</span>
+                                </span>
+                                <span className="px-2 py-0.5 rounded-md bg-[#f1f2f4] text-[#6d7175] text-[10px] font-medium">
+                                  {typeLabels[mfType] || mfType}
+                                </span>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => handleRemoveMetafield(idx)}
+                                title="Remove from this product"
+                                className="p-1 rounded-lg text-[#6d7175] hover:text-red-600 hover:bg-red-50 transition-colors cursor-pointer shrink-0"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+
+                            {/* Dynamic Value Input based on Field Type */}
+                            <div className="space-y-1">
+                              {mfType === 'multi_line_text_field' ? (
+                                <textarea
+                                  rows={3}
+                                  placeholder="Enter detailed description..."
+                                  value={mf.value}
+                                  onChange={(e) => {
+                                    const updated = [...metafields];
+                                    updated[idx].value = e.target.value;
+                                    setMetafields(updated);
+                                    clearMetafieldError(idx, 'value');
+                                  }}
+                                  className={`w-full px-3 py-2 bg-white text-xs border rounded-lg focus:outline-none ${fieldErrors.metafields?.[idx]?.value
+                                    ? 'border-red-500 focus:border-red-500'
+                                    : 'border-[#c9cccf] focus:border-[#1a1a1a]'
+                                    }`}
+                                />
+                              ) : mfType === 'image' ? (
+                                mf.value ? (
+                                  <div className="border border-dashed border-[#c9cccf] rounded-xl p-3 bg-white flex flex-wrap items-center justify-between gap-3">
+                                    <div className="flex items-center gap-3 min-w-0">
+                                      <div className="w-12 h-12 rounded-lg border border-[#e1e3e5] bg-[#f9fafb] overflow-hidden relative shrink-0">
+                                        <Image
+                                          src={mf.value}
+                                          alt={mf.key || 'Metafield image'}
+                                          fill
+                                          sizes="48px"
+                                          className="object-cover"
+                                        />
+                                      </div>
+                                      <span className="text-xs text-[#6d7175] truncate max-w-[220px]">
+                                        {mf.value.split('/').pop() || 'Selected image'}
+                                      </span>
+                                    </div>
+                                    <div className="flex items-center gap-2">
+                                      <button
+                                        type="button"
+                                        disabled={metafieldUploadingIdx === idx}
+                                        onClick={() => {
+                                          metafieldUploadTargetRef.current = idx;
+                                          metafieldFileRef.current?.click();
+                                        }}
+                                        className="px-3 py-1.5 rounded-lg bg-[#f1f2f4] hover:bg-[#e4e5e7] text-[#202223] text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
+                                      >
+                                        {metafieldUploadingIdx === idx ? 'Uploading...' : 'Upload new'}
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => openMediaLibraryModal(idx)}
+                                        className="px-2.5 py-1.5 text-xs font-medium text-[#202223] hover:underline cursor-pointer"
+                                      >
+                                        Select existing
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          const updated = [...metafields];
+                                          updated[idx].value = '';
+                                          setMetafields(updated);
+                                        }}
+                                        title="Remove image"
+                                        className="p-1.5 rounded-lg text-[#6d7175] hover:text-red-600 hover:bg-red-50 transition-colors cursor-pointer"
+                                      >
+                                        <X className="w-3.5 h-3.5" />
+                                      </button>
+                                    </div>
+                                  </div>
+                                ) : (
+                                  <div
+                                    onClick={() => {
+                                      metafieldUploadTargetRef.current = idx;
+                                      metafieldFileRef.current?.click();
+                                    }}
+                                    className={`border border-dashed rounded-xl py-6 px-4 text-center bg-white cursor-pointer transition-colors ${fieldErrors.metafields?.[idx]?.value
+                                      ? 'border-red-500 bg-red-50/10'
+                                      : 'border-[#c9cccf] hover:border-[#8c9196]'
+                                      }`}
+                                  >
+                                    <div className="flex items-center justify-center gap-3">
+                                      <button
+                                        type="button"
+                                        disabled={metafieldUploadingIdx === idx}
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          metafieldUploadTargetRef.current = idx;
+                                          metafieldFileRef.current?.click();
+                                        }}
+                                        className="px-3.5 py-1.5 rounded-lg bg-[#f1f2f4] hover:bg-[#e4e5e7] text-[#202223] text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
+                                      >
+                                        {metafieldUploadingIdx === idx ? 'Uploading...' : 'Upload new'}
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          openMediaLibraryModal(idx);
+                                        }}
+                                        className="text-xs font-medium text-[#202223] hover:underline cursor-pointer"
+                                      >
+                                        Select existing
+                                      </button>
+                                    </div>
+                                    <p className="text-[11px] text-[#6d7175] mt-2">Accepts images</p>
+                                  </div>
+                                )
+                              ) : mfType === 'boolean' ? (
+                                <div className="relative w-40">
+                                  <select
+                                    value={mf.value === 'true' ? 'true' : 'false'}
+                                    onChange={(e) => {
+                                      const updated = [...metafields];
+                                      updated[idx].value = e.target.value;
+                                      setMetafields(updated);
+                                    }}
+                                    className="w-full appearance-none bg-white border border-[#c9cccf] rounded-lg pl-3 pr-8 py-1.5 text-xs text-[#202223] focus:outline-none focus:border-[#1a1a1a] cursor-pointer"
+                                  >
+                                    <option value="true">True</option>
+                                    <option value="false">False</option>
+                                  </select>
+                                  <ChevronDown className="w-3.5 h-3.5 text-[#6d7175] absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                                </div>
+                              ) : mfType === 'color' ? (
+                                <div className="flex items-center gap-2">
+                                  <input
+                                    type="color"
+                                    value={/^#[0-9a-fA-F]{6}$/.test(mf.value) ? mf.value : '#000000'}
+                                    onChange={(e) => {
+                                      const updated = [...metafields];
+                                      updated[idx].value = e.target.value;
+                                      setMetafields(updated);
+                                    }}
+                                    className="w-9 h-8 p-0.5 border border-[#c9cccf] rounded-lg bg-white cursor-pointer"
+                                  />
+                                  <input
+                                    type="text"
+                                    placeholder="#000000"
+                                    value={mf.value}
+                                    onChange={(e) => {
+                                      const updated = [...metafields];
+                                      updated[idx].value = e.target.value;
+                                      setMetafields(updated);
+                                      clearMetafieldError(idx, 'value');
+                                    }}
+                                    className={`w-36 px-3 py-1.5 bg-white text-xs font-mono border rounded-lg focus:outline-none ${fieldErrors.metafields?.[idx]?.value
+                                      ? 'border-red-500 focus:border-red-500'
+                                      : 'border-[#c9cccf] focus:border-[#1a1a1a]'
+                                      }`}
+                                  />
+                                </div>
+                              ) : (
+                                <input
+                                  type={
+                                    mfType === 'number_integer' || mfType === 'number_decimal'
+                                      ? 'number'
+                                      : mfType === 'date'
+                                        ? 'date'
+                                        : mfType === 'url'
+                                          ? 'url'
+                                          : 'text'
+                                  }
+                                  step={mfType === 'number_decimal' ? 'any' : mfType === 'number_integer' ? '1' : undefined}
+                                  placeholder={
+                                    mfType === 'url'
+                                      ? 'https://...'
+                                      : mfType === 'number_integer' || mfType === 'number_decimal'
+                                        ? '0'
+                                        : 'Enter value...'
+                                  }
+                                  value={mf.value}
+                                  onChange={(e) => {
+                                    const updated = [...metafields];
+                                    updated[idx].value = e.target.value;
+                                    setMetafields(updated);
+                                    clearMetafieldError(idx, 'value');
+                                  }}
+                                  className={`w-full px-3 py-1.5 bg-white text-xs border rounded-lg focus:outline-none ${fieldErrors.metafields?.[idx]?.value
+                                    ? 'border-red-500 focus:border-red-500'
+                                    : 'border-[#c9cccf] focus:border-[#1a1a1a]'
+                                    }`}
+                                />
+                              )}
+                              {fieldErrors.metafields?.[idx]?.value && (
+                                <p className="text-[11px] text-[#d72c0d]">
+                                  {fieldErrors.metafields[idx].value}
+                                </p>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
+          </AdminCard>
+        </div>
+
+        {/* Right Column: Sticky Sidebar Organization */}
+        <div className="lg:col-span-4 lg:sticky lg:top-6 space-y-5">
+          {/* Card: Status & Publishing */}
+          <AdminCard
+            plainHeader
+            title={
+              <div className="flex items-center gap-1.5 text-sm font-semibold text-[#202223]">
+                <span>Status</span>
+                <button
+                  type="button"
+                  aria-label="Status info"
+                  onMouseEnter={(e) => {
+                    const rect = e.currentTarget.getBoundingClientRect();
+                    const text =
+                      status === 'ACTIVE'
+                        ? 'Active products are visible in your online store.'
+                        : status === 'DRAFT'
+                          ? 'Draft products are hidden from customers.'
+                          : 'Archived products are hidden and inactive.';
+                    const below = rect.top < 70;
+                    setPriceTooltip({
+                      text,
+                      top: below ? rect.bottom + 10 : rect.top - 10,
+                      left: rect.left + rect.width / 2,
+                      below,
+                    });
+                  }}
+                  onMouseLeave={() => setPriceTooltip(null)}
+                  className="text-[#8c9196] hover:text-[#1a1a1a] cursor-help transition-colors inline-flex items-center"
+                >
+                  <HelpCircle className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            }
+          >
+            <div className="relative">
+              <AdminSelect
+                value={status}
+                onChange={(e) => setStatus(e.target.value as any)}
+                className="appearance-none pr-8"
+              >
+                <option value="ACTIVE">Active</option>
+                <option value="DRAFT">Draft</option>
+                <option value="ARCHIVED">Archived</option>
+              </AdminSelect>
+              <ChevronDown className="w-3.5 h-3.5 text-[#6d7175] absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            </div>
+          </AdminCard>
+
+          {/* Card: Organization */}
+          <AdminCard title="Product organization" plainHeader>
+            <div className="space-y-4">
+              {/* Vendor (Searchable & Creatable Dropdown) */}
+              <AdminFormField label="Vendor">
+                <div className="relative">
+                  <input
+                    ref={vendorInputRef}
+                    type="text"
+                    value={vendor}
+                    onFocus={() => {
+                      if (vendorInputRef.current) {
+                        const rect = vendorInputRef.current.getBoundingClientRect();
+                        setVendorMenuPos({
+                          top: rect.bottom + 4,
+                          left: rect.left,
+                          width: rect.width,
+                        });
+                      }
+                      setVendorDropdownOpen(true);
+                    }}
+                    onChange={(e) => {
+                      setVendor(e.target.value);
+                      if (!vendorDropdownOpen && vendorInputRef.current) {
+                        const rect = vendorInputRef.current.getBoundingClientRect();
+                        setVendorMenuPos({
+                          top: rect.bottom + 4,
+                          left: rect.left,
+                          width: rect.width,
+                        });
+                        setVendorDropdownOpen(true);
+                      }
+                    }}
+                    placeholder="Select or add vendor..."
+                    className="w-full bg-white text-xs sm:text-sm text-[#202223] placeholder:text-[#8c9196] border border-[#c9cccf] hover:border-[#a0a4a8] focus:outline-none focus:ring-2 focus:ring-neutral-900 focus:border-neutral-900 rounded-lg py-2 pl-3 pr-12 transition-colors"
+                  />
+                  <div className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-1">
+                    {vendor && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setVendor('');
+                          vendorInputRef.current?.focus();
+                        }}
+                        aria-label="Clear vendor"
+                        className="p-0.5 text-[#8c9196] hover:text-[#202223] cursor-pointer"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    )}
                     <button
                       type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setSelectedCollections((prev) => prev.filter((id) => id !== col.id));
+                      onClick={() => {
+                        if (!vendorDropdownOpen && vendorInputRef.current) {
+                          const rect = vendorInputRef.current.getBoundingClientRect();
+                          setVendorMenuPos({
+                            top: rect.bottom + 4,
+                            left: rect.left,
+                            width: rect.width,
+                          });
+                        }
+                        setVendorDropdownOpen((prev) => !prev);
                       }}
-                      className="text-[#6d7175] hover:text-[#202223] cursor-pointer"
+                      aria-label="Toggle vendor list"
+                      className="p-0.5 text-[#6d7175] hover:text-[#202223] cursor-pointer"
                     >
-                      <X className="w-3 h-3" />
+                      <ChevronDown className="w-3.5 h-3.5" />
                     </button>
-                  </span>
-                );
-              })
-            )}
-          </div>
-        </div>
+                  </div>
+                </div>
+              </AdminFormField>
 
-        {/* Tags (Shopify-style pill box + searchable/creatable popover) */}
-        <div className="space-y-1.5">
-          <div className="flex items-center justify-between">
-            <label className="block text-xs font-semibold text-[#202223]">Tags</label>
-            <button
-              type="button"
-              onClick={() => {
-                if (tagsBoxRef.current) {
-                  const rect = tagsBoxRef.current.getBoundingClientRect();
-                  setTagsMenuPos({
-                    top: rect.bottom + 4,
-                    left: rect.left,
-                    width: rect.width,
-                  });
-                }
-                setTagsOpen((prev) => !prev);
-              }}
-              aria-label="Add or select tags"
-              title="Add or select tags"
-              className="text-[#6d7175] hover:text-[#202223] cursor-pointer"
-            >
-              <PlusCircle className="w-4 h-4" />
-            </button>
-          </div>
-          <div
-            ref={tagsBoxRef}
-            onClick={() => {
-              if (tagsBoxRef.current) {
-                const rect = tagsBoxRef.current.getBoundingClientRect();
-                setTagsMenuPos({
-                  top: rect.bottom + 4,
-                  left: rect.left,
-                  width: rect.width,
-                });
-              }
-              setTagsOpen(true);
-            }}
-            className="min-h-[38px] rounded-xl border border-[#c9cccf] hover:border-[#8c9196] bg-white px-2.5 py-1.5 flex flex-wrap items-center gap-1.5 cursor-pointer transition-colors"
-          >
-            {tags.length === 0 ? (
-              <span className="text-xs text-[#8c9196] px-0.5">Add or select tags...</span>
-            ) : (
-              tags.map((t) => (
-                <span
-                  key={t}
-                  className="inline-flex items-center gap-1.5 bg-[#f1f2f4] text-[#202223] text-xs font-medium px-2.5 py-1 rounded-lg"
-                >
-                  <span>{t}</span>
+              {/* Collections (Shopify-style pill box + searchable popover) */}
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <label className="block text-xs font-semibold text-[#202223]">Collections</label>
                   <button
                     type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      handleRemoveTag(t);
+                    onClick={() => {
+                      if (collectionsBoxRef.current) {
+                        const rect = collectionsBoxRef.current.getBoundingClientRect();
+                        setCollectionsMenuPos({
+                          top: rect.bottom + 4,
+                          left: rect.left,
+                          width: rect.width,
+                        });
+                      }
+                      setCollectionsOpen((prev) => !prev);
                     }}
+                    aria-label="Add or select collections"
+                    title="Add or select collections"
                     className="text-[#6d7175] hover:text-[#202223] cursor-pointer"
                   >
-                    <X className="w-3 h-3" />
+                    <PlusCircle className="w-4 h-4" />
                   </button>
-                </span>
-              ))
-            )}
-          </div>
+                </div>
+                <div
+                  ref={collectionsBoxRef}
+                  onClick={() => {
+                    if (collectionsBoxRef.current) {
+                      const rect = collectionsBoxRef.current.getBoundingClientRect();
+                      setCollectionsMenuPos({
+                        top: rect.bottom + 4,
+                        left: rect.left,
+                        width: rect.width,
+                      });
+                    }
+                    setCollectionsOpen(true);
+                  }}
+                  className="min-h-[38px] rounded-xl border border-[#c9cccf] hover:border-[#8c9196] bg-white px-2.5 py-1.5 flex flex-wrap items-center gap-1.5 cursor-pointer transition-colors"
+                >
+                  {selectedCollections.length === 0 ? (
+                    <span className="text-xs text-[#8c9196] px-0.5">Select collections...</span>
+                  ) : (
+                    selectedCollections.map((colId) => {
+                      const col = collectionsList.find((c: any) => c.id === colId);
+                      if (!col) return null;
+                      return (
+                        <span
+                          key={col.id}
+                          className="inline-flex items-center gap-1.5 bg-[#f1f2f4] text-[#202223] text-xs font-medium px-2.5 py-1 rounded-lg"
+                        >
+                          <span>{col.title}</span>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setSelectedCollections((prev) => prev.filter((id) => id !== col.id));
+                            }}
+                            className="text-[#6d7175] hover:text-[#202223] cursor-pointer"
+                          >
+                            <X className="w-3 h-3" />
+                          </button>
+                        </span>
+                      );
+                    })
+                  )}
+                </div>
+              </div>
+
+              {/* Tags (Shopify-style pill box + searchable/creatable popover) */}
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <label className="block text-xs font-semibold text-[#202223]">Tags</label>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (tagsBoxRef.current) {
+                        const rect = tagsBoxRef.current.getBoundingClientRect();
+                        setTagsMenuPos({
+                          top: rect.bottom + 4,
+                          left: rect.left,
+                          width: rect.width,
+                        });
+                      }
+                      setTagsOpen((prev) => !prev);
+                    }}
+                    aria-label="Add or select tags"
+                    title="Add or select tags"
+                    className="text-[#6d7175] hover:text-[#202223] cursor-pointer"
+                  >
+                    <PlusCircle className="w-4 h-4" />
+                  </button>
+                </div>
+                <div
+                  ref={tagsBoxRef}
+                  onClick={() => {
+                    if (tagsBoxRef.current) {
+                      const rect = tagsBoxRef.current.getBoundingClientRect();
+                      setTagsMenuPos({
+                        top: rect.bottom + 4,
+                        left: rect.left,
+                        width: rect.width,
+                      });
+                    }
+                    setTagsOpen(true);
+                  }}
+                  className="min-h-[38px] rounded-xl border border-[#c9cccf] hover:border-[#8c9196] bg-white px-2.5 py-1.5 flex flex-wrap items-center gap-1.5 cursor-pointer transition-colors"
+                >
+                  {tags.length === 0 ? (
+                    <span className="text-xs text-[#8c9196] px-0.5">Add or select tags...</span>
+                  ) : (
+                    tags.map((t) => (
+                      <span
+                        key={t}
+                        className="inline-flex items-center gap-1.5 bg-[#f1f2f4] text-[#202223] text-xs font-medium px-2.5 py-1 rounded-lg"
+                      >
+                        <span>{t}</span>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleRemoveTag(t);
+                          }}
+                          className="text-[#6d7175] hover:text-[#202223] cursor-pointer"
+                        >
+                          <X className="w-3 h-3" />
+                        </button>
+                      </span>
+                    ))
+                  )}
+                </div>
+              </div>
+            </div>
+          </AdminCard>
+
+          {/* Card: Search Engine Listing (SEO) */}
+          <AdminCard title="Search engine listing" plainHeader>
+            <div className="space-y-4">
+              <AdminFormField label="Page title">
+                <div>
+                  <AdminInput
+                    value={seoTitle}
+                    onChange={(e) => setSeoTitle(e.target.value)}
+                    placeholder={title || 'Product Title'}
+                    maxLength={70}
+                    className="block"
+                  />
+                  <p className="text-[10.5px] leading-tight text-[#6d7175] mt-0.5 text-right">
+                    {seoTitle.length} of 70 characters used
+                  </p>
+                </div>
+              </AdminFormField>
+
+              <AdminFormField label="Meta description">
+                <div>
+                  <AdminTextarea
+                    rows={3}
+                    value={seoDescription}
+                    onChange={(e) => setSeoDescription(e.target.value)}
+                    placeholder="Brief description for search results..."
+                    maxLength={160}
+                    className="block"
+                  />
+                  <p className="text-[10.5px] leading-tight text-[#6d7175] mt-0.5 text-right">
+                    {seoDescription.length} of 160 characters used
+                  </p>
+                </div>
+              </AdminFormField>
+            </div>
+          </AdminCard>
         </div>
       </div>
-    </AdminCard>
-
-    {/* Card: Search Engine Listing (SEO) */}
-    <AdminCard title="Search engine listing" plainHeader>
-      <div className="space-y-4">
-        <AdminFormField label="Page title">
-          <div>
-            <AdminInput
-              value={seoTitle}
-              onChange={(e) => setSeoTitle(e.target.value)}
-              placeholder={title || 'Product Title'}
-              maxLength={70}
-              className="block"
-            />
-            <p className="text-[10.5px] leading-tight text-[#6d7175] mt-0.5 text-right">
-              {seoTitle.length} of 70 characters used
-            </p>
-          </div>
-        </AdminFormField>
-
-        <AdminFormField label="Meta description">
-          <div>
-            <AdminTextarea
-              rows={3}
-              value={seoDescription}
-              onChange={(e) => setSeoDescription(e.target.value)}
-              placeholder="Brief description for search results..."
-              maxLength={160}
-              className="block"
-            />
-            <p className="text-[10.5px] leading-tight text-[#6d7175] mt-0.5 text-right">
-              {seoDescription.length} of 160 characters used
-            </p>
-          </div>
-        </AdminFormField>
-      </div>
-    </AdminCard>
-  </div>
-      </div >
 
       <AdminConfirmDialog
         isOpen={duplicateDialogOpen}
@@ -3355,7 +3455,7 @@ function ProductFormInner({
         onClose={() => setDeleteDialogOpen(false)}
       />
 
-  {/* Select From Media Library Modal */ }
+      {/* Select From Media Library Modal */}
       <AdminModal
         isOpen={mediaLibraryOpen}
         onClose={() => setMediaLibraryOpen(false)}
@@ -3393,7 +3493,10 @@ function ProductFormInner({
             <div className="flex items-center gap-2">
               <button
                 type="button"
-                onClick={() => setMediaLibraryOpen(false)}
+                onClick={() => {
+                  setMetafieldMediaTargetIdx(null);
+                  setMediaLibraryOpen(false);
+                }}
                 className="px-3.5 py-2 rounded-xl border border-[#c9cccf] bg-white hover:bg-[#f6f6f7] text-xs font-semibold text-[#202223] cursor-pointer"
               >
                 Cancel
@@ -3542,9 +3645,13 @@ function ProductFormInner({
                         type="button"
                         onClick={() => {
                           setSelectedLibraryUrls((prev) =>
-                            prev.includes(item.fileUrl)
-                              ? prev.filter((u) => u !== item.fileUrl)
-                              : [...prev, item.fileUrl]
+                            metafieldMediaTargetIdx !== null
+                              ? prev.includes(item.fileUrl)
+                                ? []
+                                : [item.fileUrl]
+                              : prev.includes(item.fileUrl)
+                                ? prev.filter((u) => u !== item.fileUrl)
+                                : [...prev, item.fileUrl]
                           );
                         }}
                         className={`w-full flex items-center justify-between gap-3 px-3.5 py-2.5 text-left transition-colors cursor-pointer ${isPicked ? 'bg-[#f4f6f8]' : 'bg-white hover:bg-[#f6f6f7]'
@@ -3602,9 +3709,13 @@ function ProductFormInner({
                       type="button"
                       onClick={() => {
                         setSelectedLibraryUrls((prev) =>
-                          prev.includes(item.fileUrl)
-                            ? prev.filter((u) => u !== item.fileUrl)
-                            : [...prev, item.fileUrl]
+                          metafieldMediaTargetIdx !== null
+                            ? prev.includes(item.fileUrl)
+                              ? []
+                              : [item.fileUrl]
+                            : prev.includes(item.fileUrl)
+                              ? prev.filter((u) => u !== item.fileUrl)
+                              : [...prev, item.fileUrl]
                         );
                       }}
                       className={`group relative aspect-square rounded-xl border overflow-hidden bg-[#f9fafb] text-left transition-all cursor-pointer ${isPicked
@@ -3666,8 +3777,17 @@ function ProductFormInner({
               type="button"
               onClick={() => {
                 if (editingVariantIdx !== null && variantDraft) {
+                  const normalizedDraft: ProductVariantInput = {
+                    ...variantDraft,
+                    price: Math.max(0, Number(variantDraft.price) || 0),
+                    inventoryQuantity: Math.max(0, Number(variantDraft.inventoryQuantity) || 0),
+                    locationInventory: variantDraft.locationInventory?.map((li) => ({
+                      locationId: li.locationId,
+                      available: Math.max(0, Number(li.available) || 0),
+                    })),
+                  };
                   setVariants((prev) =>
-                    prev.map((item, i) => (i === editingVariantIdx ? variantDraft : item))
+                    prev.map((item, i) => (i === editingVariantIdx ? normalizedDraft : item))
                   );
                 }
                 setEditingVariantIdx(null);
@@ -3815,11 +3935,12 @@ function ProductFormInner({
                       type="number"
                       step="0.01"
                       min="0"
-                      value={variantDraft.price ?? 0}
+                      placeholder="0.00"
+                      value={variantDraft.price ?? ''}
                       onChange={(e) =>
                         setVariantDraft({
                           ...variantDraft,
-                          price: parseFloat(e.target.value) || 0,
+                          price: e.target.value as any,
                         })
                       }
                       className="no-spinner w-full pl-7 pr-3 py-1.5 rounded-lg border border-[#d2d5d8] text-[13px] text-[#202223] focus:outline-none focus:border-[#1a1a1a]"
@@ -3923,115 +4044,134 @@ function ProductFormInner({
               {(variantDraft.trackInventory ?? true) && (
                 <>
                   {locations.length > 0 ? (
-                <div className="mt-3">
-                  <div className="flex items-center justify-between mb-1.5">
-                    <span className="text-[12px] font-medium text-[#202223]">
-                      Quantity by location
-                    </span>
-                    <span className="text-[11px] text-[#6d7175]">
-                      Total available:{' '}
-                      <strong className="text-[#202223]">
-                        {variantDraft.inventoryQuantity ?? 0}
-                      </strong>
-                    </span>
-                  </div>
-                  <div className="border border-[#e1e3e5] rounded-lg overflow-hidden">
-                    <table className="w-full text-left border-collapse">
-                      <thead>
-                        <tr className="bg-[#f9fafb] border-b border-[#e1e3e5] text-[11px] font-semibold text-[#6d7175]">
-                          <th className="py-2 px-3">Location</th>
-                          <th className="py-2 px-3 w-32 text-right">Available</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-[#e1e3e5] text-[13px]">
-                        {locations.map((loc) => {
-                          const currentVal =
-                            variantDraft.locationInventory?.find((li) => li.locationId === loc.id)
-                              ?.available ?? 0;
-                          const updateLocQty = (nextVal: number) => {
-                            const clamped = Math.max(0, nextVal);
-                            const nextLevels = locations.map((l) => {
-                              if (l.id === loc.id) return { locationId: l.id, available: clamped };
-                              const prev = variantDraft.locationInventory?.find(
-                                (li) => li.locationId === l.id
+                    <div className="mt-3">
+                      <div className="flex items-center justify-between mb-1.5">
+                        <span className="text-[12px] font-medium text-[#202223]">
+                          Quantity by location
+                        </span>
+                        <span className="text-[11px] text-[#6d7175]">
+                          Total available:{' '}
+                          <strong className="text-[#202223]">
+                            {variantDraft.inventoryQuantity ?? 0}
+                          </strong>
+                        </span>
+                      </div>
+                      <div className="border border-[#e1e3e5] rounded-lg overflow-hidden">
+                        <table className="w-full text-left border-collapse">
+                          <thead>
+                            <tr className="bg-[#f9fafb] border-b border-[#e1e3e5] text-[11px] font-semibold text-[#6d7175]">
+                              <th className="py-2 px-3">Location</th>
+                              <th className="py-2 px-3 w-32 text-right">Available</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-[#e1e3e5] text-[13px]">
+                            {locations.map((loc) => {
+                              const currentVal: number | string =
+                                variantDraft.locationInventory?.find((li) => li.locationId === loc.id)
+                                  ?.available ?? '';
+                              const currentValNum = Math.max(0, Number(currentVal) || 0);
+                              const updateLocQty = (nextVal: number | string) => {
+                                const nextEntry: any =
+                                  nextVal === ''
+                                    ? ''
+                                    : Math.max(0, parseInt(String(nextVal), 10) || 0);
+                                const nextLevels = locations.map((l) => {
+                                  if (l.id === loc.id) return { locationId: l.id, available: nextEntry };
+                                  const prev = variantDraft.locationInventory?.find(
+                                    (li) => li.locationId === l.id
+                                  );
+                                  return { locationId: l.id, available: prev?.available ?? 0 };
+                                });
+                                const total = nextLevels.reduce(
+                                  (s, item) => s + Math.max(0, Number(item.available) || 0),
+                                  0
+                                );
+                                setVariantDraft({
+                                  ...variantDraft,
+                                  locationInventory: nextLevels,
+                                  inventoryQuantity: total,
+                                });
+                              };
+                              return (
+                                <tr key={loc.id} className="bg-white">
+                                  <td className="py-2 px-3 text-[#202223]">
+                                    <div className="flex items-center gap-2">
+                                      <span>{loc.name}</span>
+                                      {loc.isDefault && (
+                                        <span className="px-1.5 py-0.5 rounded bg-[#f1f2f3] text-[#6d7175] text-[10px] font-medium">
+                                          Default
+                                        </span>
+                                      )}
+                                    </div>
+                                  </td>
+                                  <td className="py-1.5 px-3 text-right">
+                                    <input
+                                      type="number"
+                                      step="1"
+                                      min="0"
+                                      placeholder="0"
+                                      value={currentVal}
+                                      onKeyDown={(e) => {
+                                        if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+                                          e.preventDefault();
+                                          updateLocQty(
+                                            currentValNum + (e.key === 'ArrowUp' ? 1 : -1)
+                                          );
+                                        }
+                                      }}
+                                      onChange={(e) =>
+                                        updateLocQty(
+                                          e.target.value === ''
+                                            ? ''
+                                            : parseInt(e.target.value, 10) || 0
+                                        )
+                                      }
+                                      className="no-spinner w-24 text-right px-2.5 py-1 rounded-lg border border-[#d2d5d8] text-[13px] text-[#202223] focus:outline-none focus:border-[#1a1a1a]"
+                                    />
+                                  </td>
+                                </tr>
                               );
-                              return { locationId: l.id, available: prev?.available ?? 0 };
-                            });
-                            const total = nextLevels.reduce((s, item) => s + item.available, 0);
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="mt-3 max-w-[200px]">
+                      <label className="block text-[12px] font-medium text-[#202223] mb-1">
+                        Available quantity
+                      </label>
+                      <input
+                        type="number"
+                        step="1"
+                        min="0"
+                        placeholder="0"
+                        value={variantDraft.inventoryQuantity ?? ''}
+                        onKeyDown={(e) => {
+                          if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+                            e.preventDefault();
+                            const delta = e.key === 'ArrowUp' ? 1 : -1;
                             setVariantDraft({
                               ...variantDraft,
-                              locationInventory: nextLevels,
-                              inventoryQuantity: total,
+                              inventoryQuantity: Math.max(
+                                0,
+                                (Number(variantDraft.inventoryQuantity) || 0) + delta
+                              ),
                             });
-                          };
-                          return (
-                            <tr key={loc.id} className="bg-white">
-                              <td className="py-2 px-3 text-[#202223]">
-                                <div className="flex items-center gap-2">
-                                  <span>{loc.name}</span>
-                                  {loc.isDefault && (
-                                    <span className="px-1.5 py-0.5 rounded bg-[#f1f2f3] text-[#6d7175] text-[10px] font-medium">
-                                      Default
-                                    </span>
-                                  )}
-                                </div>
-                              </td>
-                              <td className="py-1.5 px-3 text-right">
-                                <input
-                                  type="number"
-                                  step="1"
-                                  min="0"
-                                  value={currentVal}
-                                  onKeyDown={(e) => {
-                                    if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
-                                      e.preventDefault();
-                                      updateLocQty(currentVal + (e.key === 'ArrowUp' ? 1 : -1));
-                                    }
-                                  }}
-                                  onChange={(e) => updateLocQty(parseInt(e.target.value, 10) || 0)}
-                                  className="no-spinner w-24 text-right px-2.5 py-1 rounded-lg border border-[#d2d5d8] text-[13px] text-[#202223] focus:outline-none focus:border-[#1a1a1a]"
-                                />
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
-              ) : (
-                <div className="mt-3 max-w-[200px]">
-                  <label className="block text-[12px] font-medium text-[#202223] mb-1">
-                    Available quantity
-                  </label>
-                  <input
-                    type="number"
-                    step="1"
-                    min="0"
-                    value={variantDraft.inventoryQuantity ?? 0}
-                    onKeyDown={(e) => {
-                      if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
-                        e.preventDefault();
-                        const delta = e.key === 'ArrowUp' ? 1 : -1;
-                        setVariantDraft({
-                          ...variantDraft,
-                          inventoryQuantity: Math.max(
-                            0,
-                            (variantDraft.inventoryQuantity ?? 0) + delta
-                          ),
-                        });
-                      }
-                    }}
-                    onChange={(e) =>
-                      setVariantDraft({
-                        ...variantDraft,
-                        inventoryQuantity: parseInt(e.target.value, 10) || 0,
-                      })
-                    }
-                    className="no-spinner w-full px-3 py-1.5 rounded-lg border border-[#d2d5d8] text-[13px] text-[#202223] focus:outline-none focus:border-[#1a1a1a]"
-                  />
-                </div>
-              )}
+                          }
+                        }}
+                        onChange={(e) =>
+                          setVariantDraft({
+                            ...variantDraft,
+                            inventoryQuantity: (e.target.value === ''
+                              ? ''
+                              : Math.max(0, parseInt(e.target.value, 10) || 0)) as any,
+                          })
+                        }
+                        className="no-spinner w-full px-3 py-1.5 rounded-lg border border-[#d2d5d8] text-[13px] text-[#202223] focus:outline-none focus:border-[#1a1a1a]"
+                      />
+                    </div>
+                  )}
                   <div className="mt-3">
                     {renderToggle(
                       variantDraft.continueSellingOutOfStock ?? false,
@@ -4161,18 +4301,16 @@ function ProductFormInner({
                             checked ? prev.filter((id) => id !== col.id) : [...prev, col.id]
                           );
                         }}
-                        className={`w-full text-left px-2.5 py-2 rounded-lg text-xs flex items-center gap-2.5 transition-colors cursor-pointer ${
-                          checked
-                            ? 'bg-[#f1f2f4] font-semibold text-[#202223]'
-                            : 'text-[#202223] hover:bg-[#f6f6f7]'
-                        }`}
+                        className={`w-full text-left px-2.5 py-2 rounded-lg text-xs flex items-center gap-2.5 transition-colors cursor-pointer ${checked
+                          ? 'bg-[#f1f2f4] font-semibold text-[#202223]'
+                          : 'text-[#202223] hover:bg-[#f6f6f7]'
+                          }`}
                       >
                         <span
-                          className={`w-4 h-4 rounded border flex items-center justify-center shrink-0 ${
-                            checked
-                              ? 'bg-[#1a1a1a] border-[#1a1a1a] text-white'
-                              : 'bg-white border-[#c9cccf] text-transparent'
-                          }`}
+                          className={`w-4 h-4 rounded border flex items-center justify-center shrink-0 ${checked
+                            ? 'bg-[#1a1a1a] border-[#1a1a1a] text-white'
+                            : 'bg-white border-[#c9cccf] text-transparent'
+                            }`}
                         >
                           <Check className="w-3 h-3" strokeWidth={3} />
                         </span>
@@ -4267,18 +4405,16 @@ function ProductFormInner({
                             checked ? prev.filter((item) => item !== t) : [...prev, t]
                           );
                         }}
-                        className={`w-full text-left px-2.5 py-2 rounded-lg text-xs flex items-center gap-2.5 transition-colors cursor-pointer ${
-                          checked
-                            ? 'bg-[#f1f2f4] font-semibold text-[#202223]'
-                            : 'text-[#202223] hover:bg-[#f6f6f7]'
-                        }`}
+                        className={`w-full text-left px-2.5 py-2 rounded-lg text-xs flex items-center gap-2.5 transition-colors cursor-pointer ${checked
+                          ? 'bg-[#f1f2f4] font-semibold text-[#202223]'
+                          : 'text-[#202223] hover:bg-[#f6f6f7]'
+                          }`}
                       >
                         <span
-                          className={`w-4 h-4 rounded border flex items-center justify-center shrink-0 ${
-                            checked
-                              ? 'bg-[#1a1a1a] border-[#1a1a1a] text-white'
-                              : 'bg-white border-[#c9cccf] text-transparent'
-                          }`}
+                          className={`w-4 h-4 rounded border flex items-center justify-center shrink-0 ${checked
+                            ? 'bg-[#1a1a1a] border-[#1a1a1a] text-white'
+                            : 'bg-white border-[#c9cccf] text-transparent'
+                            }`}
                         >
                           <Check className="w-3 h-3" strokeWidth={3} />
                         </span>
@@ -4339,9 +4475,8 @@ function ProductFormInner({
                     return (
                       <div
                         key={item}
-                        className={`group flex items-center justify-between px-2 py-1 hover:bg-[#f6f6f7] ${
-                          isSelected ? 'bg-[#f6f6f7]' : ''
-                        }`}
+                        className={`group flex items-center justify-between px-2 py-1 hover:bg-[#f6f6f7] ${isSelected ? 'bg-[#f6f6f7]' : ''
+                          }`}
                       >
                         <button
                           type="button"
@@ -4349,9 +4484,8 @@ function ProductFormInner({
                             setVendor(item);
                             setVendorDropdownOpen(false);
                           }}
-                          className={`flex-1 text-left px-1 py-0.5 text-xs flex items-center gap-1.5 cursor-pointer truncate ${
-                            isSelected ? 'font-semibold text-[#202223]' : 'text-[#202223]'
-                          }`}
+                          className={`flex-1 text-left px-1 py-0.5 text-xs flex items-center gap-1.5 cursor-pointer truncate ${isSelected ? 'font-semibold text-[#202223]' : 'text-[#202223]'
+                            }`}
                         >
                           <span className="truncate">{item}</span>
                           {isSelected && <Check className="w-3.5 h-3.5 text-[#1a1a1a] shrink-0" />}
@@ -4411,156 +4545,156 @@ function ProductFormInner({
         </AdminPortal>
       )}
 
-  {
-    bulkMenuOpen && bulkMenuPos && (
-      <AdminPortal>
-        <div
-          ref={bulkMenuRef}
-          style={{ top: bulkMenuPos.top, right: bulkMenuPos.right }}
-          className="fixed z-[120] w-72 rounded-xl border border-[#e1e3e5] bg-white shadow-[0_12px_32px_rgba(0,0,0,0.12)] p-3.5 space-y-3"
-        >
-          <div className="space-y-1.5">
-            <label className="block text-[11px] font-semibold text-[#202223]">
-              Set price
-            </label>
-            <div className="flex items-center gap-1.5">
-              <div className="relative flex-1">
-                <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-xs text-[#202223]">
-                  $
-                </span>
-                <input
-                  type="number"
-                  step="0.01"
-                  min="0"
-                  placeholder="0.00"
-                  value={bulkPriceValue}
-                  onChange={(e) => setBulkPriceValue(e.target.value)}
-                  className="no-spinner w-full h-8 pl-6 pr-2 text-xs text-[#202223] border border-[#c9cccf] rounded-lg focus:outline-none focus:border-[#1a1a1a]"
-                />
+      {
+        bulkMenuOpen && bulkMenuPos && (
+          <AdminPortal>
+            <div
+              ref={bulkMenuRef}
+              style={{ top: bulkMenuPos.top, right: bulkMenuPos.right }}
+              className="fixed z-[120] w-72 rounded-xl border border-[#e1e3e5] bg-white shadow-[0_12px_32px_rgba(0,0,0,0.12)] p-3.5 space-y-3"
+            >
+              <div className="space-y-1.5">
+                <label className="block text-[11px] font-semibold text-[#202223]">
+                  Set price
+                </label>
+                <div className="flex items-center gap-1.5">
+                  <div className="relative flex-1">
+                    <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-xs text-[#202223]">
+                      $
+                    </span>
+                    <input
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      placeholder="0.00"
+                      value={bulkPriceValue}
+                      onChange={(e) => setBulkPriceValue(e.target.value)}
+                      className="no-spinner w-full h-8 pl-6 pr-2 text-xs text-[#202223] border border-[#c9cccf] rounded-lg focus:outline-none focus:border-[#1a1a1a]"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      handleApplyBulkPrice();
+                      setBulkMenuOpen(false);
+                    }}
+                    className="h-8 px-3 rounded-lg bg-[#1a1a1a] hover:bg-[#303030] text-xs font-medium text-white transition-colors cursor-pointer shrink-0"
+                  >
+                    Apply
+                  </button>
+                </div>
               </div>
-              <button
-                type="button"
-                onClick={() => {
-                  handleApplyBulkPrice();
-                  setBulkMenuOpen(false);
-                }}
-                className="h-8 px-3 rounded-lg bg-[#1a1a1a] hover:bg-[#303030] text-xs font-medium text-white transition-colors cursor-pointer shrink-0"
-              >
-                Apply
-              </button>
-            </div>
-          </div>
 
-          <div className="space-y-1.5 pt-2.5 border-t border-[#e1e3e5]">
-            <label className="block text-[11px] font-semibold text-[#202223]">
-              Set quantity
-            </label>
-            {locations.length > 0 && (
-              <div className="relative">
-                <select
-                  value={
-                    bulkLocationId ||
-                    locations.find((l) => l.isDefault)?.id ||
-                    locations[0]?.id ||
-                    ''
-                  }
-                  onChange={(e) => setBulkLocationId(e.target.value)}
-                  className="w-full h-8 appearance-none pl-2.5 pr-7 text-xs text-[#202223] bg-white border border-[#c9cccf] rounded-lg focus:outline-none focus:border-[#1a1a1a] cursor-pointer"
+              <div className="space-y-1.5 pt-2.5 border-t border-[#e1e3e5]">
+                <label className="block text-[11px] font-semibold text-[#202223]">
+                  Set quantity
+                </label>
+                {locations.length > 0 && (
+                  <div className="relative">
+                    <select
+                      value={
+                        bulkLocationId ||
+                        locations.find((l) => l.isDefault)?.id ||
+                        locations[0]?.id ||
+                        ''
+                      }
+                      onChange={(e) => setBulkLocationId(e.target.value)}
+                      className="w-full h-8 appearance-none pl-2.5 pr-7 text-xs text-[#202223] bg-white border border-[#c9cccf] rounded-lg focus:outline-none focus:border-[#1a1a1a] cursor-pointer"
+                    >
+                      {locations.map((loc) => (
+                        <option key={loc.id} value={loc.id}>
+                          {loc.name}
+                          {loc.isDefault ? ' (Default)' : ''}
+                        </option>
+                      ))}
+                    </select>
+                    <ChevronDown className="w-3.5 h-3.5 text-[#6d7175] absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  </div>
+                )}
+                <div className="flex items-center gap-1.5">
+                  <input
+                    type="number"
+                    step="1"
+                    min="0"
+                    placeholder="0"
+                    value={bulkInventoryValue}
+                    onKeyDown={(e) => {
+                      if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+                        e.preventDefault();
+                        const cur = parseInt(bulkInventoryValue || '0', 10) || 0;
+                        const next = Math.max(0, cur + (e.key === 'ArrowUp' ? 1 : -1));
+                        setBulkInventoryValue(String(next));
+                      }
+                    }}
+                    onChange={(e) => setBulkInventoryValue(e.target.value)}
+                    className="no-spinner flex-1 h-8 px-2.5 text-xs text-[#202223] border border-[#c9cccf] rounded-lg focus:outline-none focus:border-[#1a1a1a]"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      handleApplyBulkInventory();
+                      setBulkMenuOpen(false);
+                    }}
+                    className="h-8 px-3 rounded-lg bg-[#1a1a1a] hover:bg-[#303030] text-xs font-medium text-white transition-colors cursor-pointer shrink-0"
+                  >
+                    Apply
+                  </button>
+                </div>
+              </div>
+
+              <div className="pt-2.5 border-t border-[#e1e3e5] flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setVariants((prev) =>
+                      prev.map((v, i) =>
+                        selectedVariantIndices.includes(i) ? { ...v, status: 'ACTIVE' } : v
+                      )
+                    );
+                    setBulkMenuOpen(false);
+                  }}
+                  className="flex-1 h-8 px-2.5 rounded-lg border border-[#d2d5d8] bg-white hover:bg-[#f6f6f7] text-xs font-medium text-[#202223] cursor-pointer"
                 >
-                  {locations.map((loc) => (
-                    <option key={loc.id} value={loc.id}>
-                      {loc.name}
-                      {loc.isDefault ? ' (Default)' : ''}
-                    </option>
-                  ))}
-                </select>
-                <ChevronDown className="w-3.5 h-3.5 text-[#6d7175] absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  Set active
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setVariants((prev) =>
+                      prev.map((v, i) =>
+                        selectedVariantIndices.includes(i) ? { ...v, status: 'DISABLED' } : v
+                      )
+                    );
+                    setBulkMenuOpen(false);
+                  }}
+                  className="flex-1 h-8 px-2.5 rounded-lg border border-[#d2d5d8] bg-white hover:bg-[#f6f6f7] text-xs font-medium text-[#6d7175] hover:text-[#202223] cursor-pointer"
+                >
+                  Set disabled
+                </button>
               </div>
-            )}
-            <div className="flex items-center gap-1.5">
-              <input
-                type="number"
-                step="1"
-                min="0"
-                placeholder="0"
-                value={bulkInventoryValue}
-                onKeyDown={(e) => {
-                  if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
-                    e.preventDefault();
-                    const cur = parseInt(bulkInventoryValue || '0', 10) || 0;
-                    const next = Math.max(0, cur + (e.key === 'ArrowUp' ? 1 : -1));
-                    setBulkInventoryValue(String(next));
-                  }
-                }}
-                onChange={(e) => setBulkInventoryValue(e.target.value)}
-                className="no-spinner flex-1 h-8 px-2.5 text-xs text-[#202223] border border-[#c9cccf] rounded-lg focus:outline-none focus:border-[#1a1a1a]"
-              />
-              <button
-                type="button"
-                onClick={() => {
-                  handleApplyBulkInventory();
-                  setBulkMenuOpen(false);
-                }}
-                className="h-8 px-3 rounded-lg bg-[#1a1a1a] hover:bg-[#303030] text-xs font-medium text-white transition-colors cursor-pointer shrink-0"
-              >
-                Apply
-              </button>
             </div>
-          </div>
+          </AdminPortal>
+        )
+      }
 
-          <div className="pt-2.5 border-t border-[#e1e3e5] flex items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => {
-                setVariants((prev) =>
-                  prev.map((v, i) =>
-                    selectedVariantIndices.includes(i) ? { ...v, status: 'ACTIVE' } : v
-                  )
-                );
-                setBulkMenuOpen(false);
-              }}
-              className="flex-1 h-8 px-2.5 rounded-lg border border-[#d2d5d8] bg-white hover:bg-[#f6f6f7] text-xs font-medium text-[#202223] cursor-pointer"
+      {
+        priceTooltip && (
+          <AdminPortal>
+            <div
+              className={`fixed z-[120] -translate-x-1/2 ${priceTooltip.below ? '' : '-translate-y-full'
+                } px-3 py-2 rounded-xl bg-white text-[#202223] text-[11px] font-medium leading-relaxed shadow-[0_10px_30px_rgba(0,0,0,0.14)] border border-neutral-200 pointer-events-none w-max max-w-[240px] whitespace-normal text-left animate-in fade-in duration-100`}
+              style={{ top: priceTooltip.top, left: priceTooltip.left }}
             >
-              Set active
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setVariants((prev) =>
-                  prev.map((v, i) =>
-                    selectedVariantIndices.includes(i) ? { ...v, status: 'DISABLED' } : v
-                  )
-                );
-                setBulkMenuOpen(false);
-              }}
-              className="flex-1 h-8 px-2.5 rounded-lg border border-[#d2d5d8] bg-white hover:bg-[#f6f6f7] text-xs font-medium text-[#6d7175] hover:text-[#202223] cursor-pointer"
-            >
-              Set disabled
-            </button>
-          </div>
-        </div>
-      </AdminPortal>
-    )
-  }
-
-  {
-    priceTooltip && (
-      <AdminPortal>
-        <div
-          className={`fixed z-[120] -translate-x-1/2 ${priceTooltip.below ? '' : '-translate-y-full'
-            } px-3 py-2 rounded-xl bg-white text-[#202223] text-[11px] font-medium leading-relaxed shadow-[0_10px_30px_rgba(0,0,0,0.14)] border border-neutral-200 pointer-events-none w-max max-w-[240px] whitespace-normal text-left animate-in fade-in duration-100`}
-          style={{ top: priceTooltip.top, left: priceTooltip.left }}
-        >
-          {priceTooltip.text}
-          {priceTooltip.below ? (
-            <div className="absolute -top-[7px] left-1/2 -translate-x-1/2 w-3.5 h-3.5 rotate-45 bg-white border-l border-t border-neutral-200" />
-          ) : (
-            <div className="absolute -bottom-[7px] left-1/2 -translate-x-1/2 w-3.5 h-3.5 rotate-45 bg-white border-r border-b border-neutral-200" />
-          )}
-        </div>
-      </AdminPortal>
-    )
-  }
-    </div >
+              {priceTooltip.text}
+              {priceTooltip.below ? (
+                <div className="absolute -top-[7px] left-1/2 -translate-x-1/2 w-3.5 h-3.5 rotate-45 bg-white border-l border-t border-neutral-200" />
+              ) : (
+                <div className="absolute -bottom-[7px] left-1/2 -translate-x-1/2 w-3.5 h-3.5 rotate-45 bg-white border-r border-b border-neutral-200" />
+              )}
+            </div>
+          </AdminPortal>
+        )
+      }
+    </div>
   );
 }

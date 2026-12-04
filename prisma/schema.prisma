@@ -1154,5 +1154,14 @@ model InstalledApp {
   updatedAt   DateTime @updatedAt
 }
 
+model MetafieldDefinition {
+  id        String   @id @default(cuid())
+  title     String
+  key       String   @unique
+  type      String   @default("single_line_text_field")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
 
 

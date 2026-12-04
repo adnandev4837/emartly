@@ -27,22 +27,15 @@ export async function GET() {
     const vendors = Array.from(vendorSet).sort((a, b) => a.localeCompare(b));
     const tags = Array.from(tagSet).sort((a, b) => a.localeCompare(b));
 
-    const metafieldRows = await prisma.productMetafield.findMany({
-      where: { namespace: { not: 'product_data' } },
-      select: { key: true, type: true },
-      orderBy: { key: 'asc' },
+    const defs = await prisma.metafieldDefinition.findMany({
+      select: { key: true, type: true, title: true },
+      orderBy: { createdAt: 'asc' },
     });
 
-    const metafieldMap = new Map<string, string>();
-    for (const mf of metafieldRows) {
-      const k = (mf.key || '').trim();
-      if (k && !metafieldMap.has(k)) {
-        metafieldMap.set(k, mf.type || 'single_line_text_field');
-      }
-    }
-    const metafields = Array.from(metafieldMap.entries()).map(([key, type]) => ({
-      key,
-      type,
+    const metafields = defs.map((d) => ({
+      key: d.key,
+      type: d.type,
+      title: d.title,
     }));
 
     return NextResponse.json({ vendors, tags, metafields });
@@ -60,9 +53,20 @@ export async function DELETE(request: Request) {
     if (!admin) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
     const { searchParams } = new URL(request.url);
+    const metafieldKey = (searchParams.get('metafieldKey') || '').trim();
+    if (metafieldKey) {
+      await prisma.productMetafield.deleteMany({
+        where: {
+          key: metafieldKey,
+          namespace: { not: 'product_data' },
+        },
+      });
+      return NextResponse.json({ success: true });
+    }
+
     const name = (searchParams.get('name') || '').trim();
     if (!name) {
-      return NextResponse.json({ error: 'Vendor name is required' }, { status: 400 });
+      return NextResponse.json({ error: 'Vendor name or metafieldKey is required' }, { status: 400 });
     }
 
     await prisma.product.updateMany({

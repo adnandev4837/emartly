@@ -436,6 +436,19 @@ export const productService = {
             type: mf.type || 'single_line_text_field',
           })),
         });
+        for (const mf of data.metafields) {
+          if ((mf.namespace || 'custom') !== 'product_data' && mf.key?.trim()) {
+            const cleanKey = mf.key.trim();
+            const titleFromKey = cleanKey
+              .replace(/_/g, ' ')
+              .replace(/\b\w/g, (c) => c.toUpperCase());
+            await tx.metafieldDefinition.upsert({
+              where: { key: cleanKey },
+              create: { title: titleFromKey, key: cleanKey, type: mf.type || 'single_line_text_field' },
+              update: { type: mf.type || 'single_line_text_field' },
+            });
+          }
+        }
       }
 
       // 9. Log Activity
@@ -501,7 +514,12 @@ export const productService = {
         categoryId: data.categoryId !== undefined ? data.categoryId : existing.categoryId,
         requiresShipping: data.requiresShipping !== undefined ? data.requiresShipping : existing.requiresShipping,
         isPhysical: data.isPhysical !== undefined ? data.isPhysical : existing.isPhysical,
-        weight: data.weight !== undefined ? Number(data.weight) : existing.weight,
+        weight:
+          data.weight !== undefined
+            ? data.weight !== null
+              ? Number(data.weight)
+              : null
+            : existing.weight,
         weightUnit: data.weightUnit !== undefined ? data.weightUnit : existing.weightUnit,
         countryOfOrigin: data.countryOfOrigin !== undefined ? data.countryOfOrigin : existing.countryOfOrigin,
         hsCode: data.hsCode !== undefined ? data.hsCode : existing.hsCode,
@@ -521,8 +539,23 @@ export const productService = {
         data: updatePayload,
       });
 
-      // 3. Update Options & Variants if options or variants are passed
-      if (data.options !== undefined || data.variants !== undefined) {
+      // 3. Update Options & Variants if options, variants, or single-variant fields are passed
+      const hasSingleVariantUpdates =
+        data.price !== undefined ||
+        data.compareAtPrice !== undefined ||
+        data.costPerItem !== undefined ||
+        data.sku !== undefined ||
+        data.barcode !== undefined ||
+        data.inventoryQuantity !== undefined ||
+        data.locationInventory !== undefined ||
+        data.trackInventory !== undefined ||
+        data.continueSellingOutOfStock !== undefined ||
+        data.weight !== undefined ||
+        data.weightUnit !== undefined ||
+        data.requiresShipping !== undefined ||
+        data.taxable !== undefined;
+
+      if (data.options !== undefined || data.variants !== undefined || hasSingleVariantUpdates) {
         // If options are explicitly modified
         if (data.options !== undefined) {
           await tx.productOption.deleteMany({ where: { productId: id } });
@@ -556,7 +589,7 @@ export const productService = {
           targetVariants = generated.variants;
         } else if (data.variants && data.variants.length > 0) {
           targetVariants = data.variants;
-        } else if (data.price !== undefined || data.inventoryQuantity !== undefined) {
+        } else if (hasSingleVariantUpdates) {
           // Single-variant update
           const v0 = existing.variants[0];
           targetVariants = [
@@ -571,7 +604,12 @@ export const productService = {
               inventoryQuantity: data.inventoryQuantity !== undefined ? Number(data.inventoryQuantity) : v0?.inventoryQuantity || 0,
               trackInventory: data.trackInventory !== undefined ? data.trackInventory : v0?.trackInventory,
               continueSellingOutOfStock: data.continueSellingOutOfStock !== undefined ? data.continueSellingOutOfStock : v0?.continueSellingOutOfStock,
-              weight: data.weight !== undefined ? Number(data.weight) : v0?.weight,
+              weight:
+                data.weight !== undefined
+                  ? data.weight !== null
+                    ? Number(data.weight)
+                    : null
+                  : v0?.weight,
               weightUnit: data.weightUnit || v0?.weightUnit || 'kg',
               requiresShipping: data.requiresShipping !== undefined ? data.requiresShipping : v0?.requiresShipping,
               taxable: data.taxable !== undefined ? data.taxable : v0?.taxable,
@@ -607,7 +645,8 @@ export const productService = {
               inventoryQuantity: Number(v.inventoryQuantity || 0),
               trackInventory: v.trackInventory ?? true,
               continueSellingOutOfStock: v.continueSellingOutOfStock ?? false,
-              weight: Number(v.weight || 0),
+              weight:
+                v.weight !== undefined && v.weight !== null ? Number(v.weight) : null,
               weightUnit: v.weightUnit || 'kg',
               requiresShipping: v.requiresShipping ?? true,
               taxable: v.taxable ?? true,
@@ -728,29 +767,34 @@ export const productService = {
         });
       }
 
-      // 6. Update Metafields if provided
+      // 6. Update Metafields if provided (replace product's metafields so removals persist per product)
       if (data.metafields !== undefined) {
-        for (const mf of data.metafields) {
-          await tx.productMetafield.upsert({
-            where: {
-              productId_namespace_key: {
-                productId: id,
-                namespace: mf.namespace || 'custom',
-                key: mf.key,
-              },
-            },
-            update: {
-              value: mf.value,
-              type: mf.type || 'single_line_text_field',
-            },
-            create: {
+        await tx.productMetafield.deleteMany({
+          where: { productId: id },
+        });
+        if (data.metafields.length > 0) {
+          await tx.productMetafield.createMany({
+            data: data.metafields.map((mf) => ({
               productId: id,
               namespace: mf.namespace || 'custom',
               key: mf.key,
               value: mf.value,
               type: mf.type || 'single_line_text_field',
-            },
+            })),
           });
+          for (const mf of data.metafields) {
+            if ((mf.namespace || 'custom') !== 'product_data' && mf.key?.trim()) {
+              const cleanKey = mf.key.trim();
+              const titleFromKey = cleanKey
+                .replace(/_/g, ' ')
+                .replace(/\b\w/g, (c) => c.toUpperCase());
+              await tx.metafieldDefinition.upsert({
+                where: { key: cleanKey },
+                create: { title: titleFromKey, key: cleanKey, type: mf.type || 'single_line_text_field' },
+                update: { type: mf.type || 'single_line_text_field' },
+              });
+            }
+          }
         }
       }
 

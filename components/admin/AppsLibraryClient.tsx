@@ -159,7 +159,7 @@ export default function AppsLibraryClient({
                   <div className="relative group/badge inline-flex items-center">
                     <BadgeCheck className="w-3.5 h-3.5 text-[var(--brand-secondary,#0284c7)] shrink-0 cursor-help" />
                     <div className="pointer-events-none opacity-0 group-hover/badge:opacity-100 transition-opacity absolute left-0 bottom-full mb-1.5 w-60 px-3 py-2 bg-[#1a1a1a] text-white text-[11px] leading-relaxed font-medium rounded-lg shadow-lg z-30 border border-white/10">
-                      Verified Emartli app. Officially built, security checked, and tested for seamless store performance.
+                      Verified Emartify app. Officially built, security checked, and tested for seamless store performance.
                     </div>
                   </div>
                 </div>
@@ -181,7 +181,7 @@ export default function AppsLibraryClient({
 
         <div className="pt-3 border-t border-[#f3f4f6] flex items-center justify-between text-xs">
           <span className="text-[11.5px] text-[#6b7280]">
-            Developed by <span className="font-semibold text-[#111827]">Emartli</span>
+            Developed by <span className="font-semibold text-[#111827]">Emartify</span>
           </span>
           <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-[#f4f5f7] text-[#111827] group-hover:bg-[#1a1a1a] group-hover:text-white text-[11.5px] font-medium transition-colors">
             <span>View details</span>
@@ -199,12 +199,12 @@ export default function AppsLibraryClient({
         <div className="inline-flex items-center gap-2.5 self-start sm:self-center">
           <img
             src="/uploads/emartly-logo.png"
-            alt="Emartli"
+            alt="Emartify"
             className="w-8 h-8 object-contain shrink-0"
           />
           <div className="flex flex-col">
             <span className="text-[14px] font-bold tracking-tight text-[#111827] leading-tight">
-              Emartli
+              Emartify
             </span>
             <span className="text-[10.5px] font-medium text-[#6b7280] leading-tight">
               App Store
