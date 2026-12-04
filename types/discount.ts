@@ -140,6 +140,7 @@ export interface PaymentMethodContext {
 }
 
 export interface PricingContext {
+  storeId?: string;
   items: LineItemInput[];
   subtotal: number;
   currency: string;

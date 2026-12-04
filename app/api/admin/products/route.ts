@@ -1,12 +1,13 @@
 import { NextResponse } from 'next/server';
 import { productService } from '@/services/productService';
-import { getAdminSession } from '@/lib/auth/session';
+import { requireStoreAuth } from '@/lib/auth/apiAuth';
 import { ProductFilterParams } from '@/types/product';
 
 export async function GET(request: Request) {
   try {
-    const admin = await getAdminSession();
-    if (!admin) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    const auth = await requireStoreAuth();
+    if (auth.errorResponse) return auth.errorResponse;
+    const { storeId } = auth;
 
     const { searchParams } = new URL(request.url);
 
@@ -31,7 +32,7 @@ export async function GET(request: Request) {
       filterParams.priceMax = parseFloat(searchParams.get('priceMax')!);
     }
 
-    const result = await productService.getAll(filterParams);
+    const result = await productService.getAll(storeId, filterParams);
     return NextResponse.json(result);
   } catch (error: any) {
     return NextResponse.json({ error: error.message || 'Failed to fetch products' }, { status: 500 });
@@ -40,8 +41,9 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const admin = await getAdminSession();
-    if (!admin) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    const auth = await requireStoreAuth();
+    if (auth.errorResponse) return auth.errorResponse;
+    const { admin, storeId } = auth;
 
     const body = await request.json();
     if (!body.title || !body.title.trim()) {
@@ -54,7 +56,7 @@ export async function POST(request: Request) {
     }
 
     const actorName = admin.name || admin.email || 'Admin';
-    const product = await productService.create(body, actorName);
+    const product = await productService.create(storeId, body, actorName);
     return NextResponse.json({ success: true, product });
   } catch (error: any) {
     console.error('Error creating product:', error);

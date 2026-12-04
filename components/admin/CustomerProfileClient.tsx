@@ -41,6 +41,7 @@ import {
   MoreHorizontal,
 } from 'lucide-react';
 import { CustomerAddressInput } from '@/types/customer';
+import { useAdminHref } from '@/components/admin/AdminRouteContext';
 
 interface CustomerProfileClientProps {
   customer: any;
@@ -52,6 +53,7 @@ export default function CustomerProfileClient({
   availableTags = [],
 }: CustomerProfileClientProps) {
   const router = useRouter();
+  const buildAdminHref = useAdminHref();
   const [customer, setCustomer] = useState(initialCustomer);
 
   // Note states
@@ -333,7 +335,7 @@ export default function CustomerProfileClient({
       });
       if (!res.ok) throw new Error('Delete failed');
       setDeleteOpen(false);
-      router.push('/admin/customers');
+      router.push(buildAdminHref('/admin/customers'));
       router.refresh();
     } catch (err: any) {
       setDeleteOpen(false);
@@ -550,7 +552,7 @@ export default function CustomerProfileClient({
                 {filteredOrders.map((order: any) => (
                   <Link
                     key={order.id}
-                    href={`/admin/orders/${order.id}`}
+                    href={buildAdminHref(`/admin/orders/${order.id}`)}
                     className="group px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-[#fafafa] transition-colors"
                   >
                     <div className="min-w-0">

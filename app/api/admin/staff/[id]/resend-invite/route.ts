@@ -1,6 +1,5 @@
 import { NextResponse } from 'next/server';
-import { getAdminSession } from '@/lib/auth/session';
-import { checkUserHasPermission } from '@/lib/auth/permissions';
+import { requireStoreAuth } from '@/lib/auth/apiAuth';
 import { staffAuthService } from '@/services/staffAuthService';
 
 export const dynamic = 'force-dynamic';
@@ -8,14 +7,10 @@ export const dynamic = 'force-dynamic';
 export async function POST(request: Request, props: { params: Promise<{ id: string }> }) {
   const params = await props.params;
   try {
-    const admin = await getAdminSession();
-    if (!admin) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    const { admin, storeId, errorResponse } = await requireStoreAuth('staff:create');
+    if (errorResponse) return errorResponse;
 
-    if (!checkUserHasPermission(admin, 'staff:create')) {
-      return NextResponse.json({ error: 'Forbidden: Insufficient permissions' }, { status: 403 });
-    }
-
-    const result = await staffAuthService.resendInvitation(params.id, admin.name);
+    const result = await staffAuthService.resendInvitation(params.id, admin.name, storeId);
 
     return NextResponse.json({
       success: true,

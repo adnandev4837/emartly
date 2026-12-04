@@ -6,12 +6,13 @@ export const CustomerAddressService = {
    * Add a new address to a customer.
    */
   async addAddress(
+    storeId: string,
     customerId: string,
     data: CustomerAddressInput,
     actorName: string = 'Admin'
   ) {
-    const customer = await prisma.customer.findUnique({
-      where: { id: customerId },
+    const customer = await prisma.customer.findFirst({
+      where: { id: customerId, storeId },
       include: { addresses: true },
     });
     if (!customer) throw new Error('Customer not found.');
@@ -70,12 +71,13 @@ export const CustomerAddressService = {
    * Update an existing address.
    */
   async updateAddress(
+    storeId: string,
     addressId: string,
     data: CustomerAddressInput,
     actorName: string = 'Admin'
   ) {
-    const existing = await prisma.customerAddress.findUnique({
-      where: { id: addressId },
+    const existing = await prisma.customerAddress.findFirst({
+      where: { id: addressId, customer: { storeId } },
     });
     if (!existing) throw new Error('Address not found.');
 
@@ -130,9 +132,9 @@ export const CustomerAddressService = {
   /**
    * Delete address and reassign default if needed.
    */
-  async deleteAddress(addressId: string, actorName: string = 'Admin') {
-    const existing = await prisma.customerAddress.findUnique({
-      where: { id: addressId },
+  async deleteAddress(storeId: string, addressId: string, actorName: string = 'Admin') {
+    const existing = await prisma.customerAddress.findFirst({
+      where: { id: addressId, customer: { storeId } },
     });
     if (!existing) throw new Error('Address not found.');
 
@@ -173,11 +175,14 @@ export const CustomerAddressService = {
    * Set address as default shipping and/or billing.
    */
   async setDefault(
+    storeId: string,
     addressId: string,
     type: 'shipping' | 'billing' | 'both',
     actorName: string = 'Admin'
   ) {
-    const existing = await prisma.customerAddress.findUnique({ where: { id: addressId } });
+    const existing = await prisma.customerAddress.findFirst({
+      where: { id: addressId, customer: { storeId } },
+    });
     if (!existing) throw new Error('Address not found.');
 
     const customerId = existing.customerId;

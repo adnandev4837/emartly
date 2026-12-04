@@ -2,7 +2,10 @@
 
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useCart } from './CartContext';
+import StorefrontLink from './StorefrontLink';
+import { useStorefrontHref, useStorefrontSlug } from './StorefrontRouteContext';
 import { Search, ShoppingBag, User, Menu as MenuIcon, X, ArrowRight } from 'lucide-react';
 import { HeaderBlock } from '@/types/theme';
 
@@ -39,6 +42,9 @@ export default function StorefrontHeader({
   availableMenus = {},
   settings,
 }: StorefrontHeaderProps) {
+  const router = useRouter();
+  const buildHref = useStorefrontHref();
+  const storeSlug = useStorefrontSlug();
   const { openCart, cart } = useCart();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -71,7 +77,8 @@ export default function StorefrontHeader({
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (searchQuery.trim()) {
-      window.location.href = `/search?q=${encodeURIComponent(searchQuery.trim())}`;
+      setSearchOpen(false);
+      router.push(buildHref(`/search?q=${encodeURIComponent(searchQuery.trim())}`));
     }
   };
 
@@ -104,7 +111,7 @@ export default function StorefrontHeader({
 
         return (
           <div key={block.id} className="flex-shrink-0 flex items-center">
-            <Link href="/" className="flex items-center gap-2.5">
+            <StorefrontLink href="/" className="flex items-center gap-2.5">
               {blkLogo === '/uploads/emartly-logo.png' ? (
                 <>
                   <img
@@ -138,7 +145,7 @@ export default function StorefrontHeader({
                   {blkText}
                 </span>
               )}
-            </Link>
+            </StorefrontLink>
           </div>
         );
       }
@@ -159,7 +166,7 @@ export default function StorefrontHeader({
             className={`hidden lg:flex items-center space-x-8 flex-1 ${alignClass} px-4`}
           >
             {navLinks.map((item) => (
-              <Link
+              <StorefrontLink
                 key={item.id}
                 href={item.url}
                 className={`text-sm font-medium tracking-wide transition-colors duration-300 whitespace-nowrap ${
@@ -169,7 +176,7 @@ export default function StorefrontHeader({
                 }`}
               >
                 {item.title}
-              </Link>
+              </StorefrontLink>
             ))}
           </nav>
         );
@@ -215,7 +222,7 @@ export default function StorefrontHeader({
             )}
 
             {showAccount && (
-              <Link
+              <StorefrontLink
                 href="/account"
                 className={`p-2 transition-colors duration-300 hidden sm:block ${
                   isHeaderTransparentActive
@@ -225,7 +232,7 @@ export default function StorefrontHeader({
                 aria-label="Customer account"
               >
                 <User className="w-5 h-5" />
-              </Link>
+              </StorefrontLink>
             )}
 
             {showCart && (
@@ -348,26 +355,26 @@ export default function StorefrontHeader({
       {mobileMenuOpen && (
         <div className="lg:hidden border-t border-gray-100 bg-white px-4 pt-3 pb-6 space-y-3">
           {mobileNavLinks.map((item) => (
-            <Link
+            <StorefrontLink
               key={item.id}
               href={item.url}
               onClick={() => setMobileMenuOpen(false)}
               className="block py-2 text-base font-medium text-gray-800 hover:text-black border-b border-gray-50"
             >
               {item.title}
-            </Link>
+            </StorefrontLink>
           ))}
           <div className="pt-2 flex flex-col space-y-2">
-            <Link
+            <StorefrontLink
               href="/account"
               onClick={() => setMobileMenuOpen(false)}
               className="flex items-center gap-2 py-2 text-sm text-gray-600 hover:text-black"
             >
               <User className="w-4 h-4" />
               Account Profile
-            </Link>
+            </StorefrontLink>
             <Link
-              href="/admin"
+              href={storeSlug ? `/admin/${storeSlug}` : '/admin'}
               className="text-xs font-semibold text-emerald-700 bg-emerald-50 px-3 py-2 rounded-md hover:bg-emerald-100"
             >
               Go to Store Admin Dashboard →

@@ -1,13 +1,13 @@
 import { NextResponse } from 'next/server';
 import { settingsService } from '@/services/settingsService';
-import { getAdminSession } from '@/lib/auth/session';
+import { requireStoreAuth } from '@/lib/auth/apiAuth';
 
 export async function GET() {
   try {
-    const admin = await getAdminSession();
-    if (!admin) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    const auth = await requireStoreAuth();
+    if (auth.errorResponse) return auth.errorResponse;
 
-    const regions = await settingsService.getTaxRegions();
+    const regions = await settingsService.getTaxRegions(auth.storeId);
     return NextResponse.json(regions);
   } catch (error: any) {
     return NextResponse.json(
@@ -19,8 +19,8 @@ export async function GET() {
 
 export async function POST(request: Request) {
   try {
-    const admin = await getAdminSession();
-    if (!admin) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    const auth = await requireStoreAuth();
+    if (auth.errorResponse) return auth.errorResponse;
 
     const body = await request.json();
     if (!body.countryCode || !body.countryName) {
@@ -30,7 +30,7 @@ export async function POST(request: Request) {
       );
     }
 
-    const region = await settingsService.createTaxRegion({
+    const region = await settingsService.createTaxRegion(auth.storeId, {
       countryCode: String(body.countryCode),
       countryName: String(body.countryName),
       regionCode: body.regionCode ? String(body.regionCode) : null,
@@ -50,15 +50,15 @@ export async function POST(request: Request) {
 
 export async function PUT(request: Request) {
   try {
-    const admin = await getAdminSession();
-    if (!admin) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    const auth = await requireStoreAuth();
+    if (auth.errorResponse) return auth.errorResponse;
 
     const body = await request.json();
     if (!body.id) {
       return NextResponse.json({ error: 'Tax region id is required' }, { status: 400 });
     }
 
-    const region = await settingsService.updateTaxRegion(String(body.id), {
+    const region = await settingsService.updateTaxRegion(auth.storeId, String(body.id), {
       countryCode: body.countryCode,
       countryName: body.countryName,
       regionCode: body.regionCode !== undefined ? body.regionCode : undefined,
@@ -78,8 +78,8 @@ export async function PUT(request: Request) {
 
 export async function DELETE(request: Request) {
   try {
-    const admin = await getAdminSession();
-    if (!admin) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    const auth = await requireStoreAuth();
+    if (auth.errorResponse) return auth.errorResponse;
 
     const { searchParams } = new URL(request.url);
     const id = searchParams.get('id');
@@ -87,7 +87,7 @@ export async function DELETE(request: Request) {
       return NextResponse.json({ error: 'Tax region id is required' }, { status: 400 });
     }
 
-    await settingsService.deleteTaxRegion(id);
+    await settingsService.deleteTaxRegion(auth.storeId, id);
     return NextResponse.json({ success: true });
   } catch (error: any) {
     return NextResponse.json(

@@ -49,15 +49,18 @@ export const discountService = {
   /**
    * Get all discounts with optional filters, search, and sorting
    */
-  async getAll(params?: {
-    status?: string;
-    category?: string;
-    method?: string;
-    search?: string;
-    sortBy?: string;
-    sortOrder?: 'asc' | 'desc';
-  }) {
-    const where: any = {};
+  async getAll(
+    storeId: string,
+    params?: {
+      status?: string;
+      category?: string;
+      method?: string;
+      search?: string;
+      sortBy?: string;
+      sortOrder?: 'asc' | 'desc';
+    }
+  ) {
+    const where: any = { storeId };
     const now = new Date();
 
     if (params?.status) {
@@ -139,9 +142,9 @@ export const discountService = {
   /**
    * Get discount by ID with detailed targets, conditions, and usage stats
    */
-  async getById(id: string) {
-    const discount = await prisma.discount.findUnique({
-      where: { id },
+  async getById(storeId: string, id: string) {
+    const discount = await prisma.discount.findFirst({
+      where: { id, storeId },
       include: {
         targets: true,
         conditions: true,
@@ -204,17 +207,22 @@ export const discountService = {
   /**
    * Create discount with targets and conditions
    */
-  async create(data: CreateFullDiscountInput) {
+  async create(storeId: string, data: CreateFullDiscountInput) {
     const cleanCode = data.code ? data.code.trim().toUpperCase() : null;
 
     if (data.method === 'CODE' && !cleanCode) {
       throw new Error('A discount code is required for code-based discounts.');
     }
 
-    // Check code uniqueness
+    // Check code uniqueness within the store
     if (cleanCode) {
       const existing = await prisma.discount.findUnique({
-        where: { code: cleanCode },
+        where: {
+          storeId_code: {
+            storeId,
+            code: cleanCode,
+          },
+        },
       });
       if (existing) {
         throw new Error(`Discount code "${cleanCode}" is already in use.`);
@@ -228,6 +236,7 @@ export const discountService = {
     return prisma.$transaction(async (tx) => {
       const discount = await tx.discount.create({
         data: {
+          storeId,
           title: data.title,
           description: data.description || null,
           category: data.category,
@@ -288,9 +297,9 @@ export const discountService = {
   /**
    * Update discount with targets and conditions
    */
-  async update(id: string, data: Partial<CreateFullDiscountInput>) {
-    const existing = await prisma.discount.findUnique({
-      where: { id },
+  async update(storeId: string, id: string, data: Partial<CreateFullDiscountInput>) {
+    const existing = await prisma.discount.findFirst({
+      where: { id, storeId },
       include: { targets: true, conditions: true },
     });
     if (!existing) throw new Error('Discount not found');
@@ -301,7 +310,12 @@ export const discountService = {
 
     if (cleanCode && cleanCode !== existing.code) {
       const duplicate = await prisma.discount.findUnique({
-        where: { code: cleanCode },
+        where: {
+          storeId_code: {
+            storeId,
+            code: cleanCode,
+          },
+        },
       });
       if (duplicate && duplicate.id !== id) {
         throw new Error(`Discount code "${cleanCode}" is already in use.`);
@@ -397,9 +411,9 @@ export const discountService = {
   /**
    * Duplicate discount
    */
-  async duplicate(id: string) {
-    const original = await prisma.discount.findUnique({
-      where: { id },
+  async duplicate(storeId: string, id: string) {
+    const original = await prisma.discount.findFirst({
+      where: { id, storeId },
       include: { targets: true, conditions: true },
     });
     if (!original) throw new Error('Discount not found');
@@ -409,7 +423,7 @@ export const discountService = {
       newCode = `${original.code}_COPY_${Date.now().toString().slice(-4)}`;
     }
 
-    const duplicated = await this.create({
+    const duplicated = await this.create(storeId, {
       title: `${original.title} (Copy)`,
       description: original.description || undefined,
       category: original.category as DiscountCategory,
@@ -455,8 +469,8 @@ export const discountService = {
   /**
    * Toggle status / active state
    */
-  async toggleActive(id: string) {
-    const existing = await prisma.discount.findUnique({ where: { id } });
+  async toggleActive(storeId: string, id: string) {
+    const existing = await prisma.discount.findFirst({ where: { id, storeId } });
     if (!existing) throw new Error('Discount not found');
 
     const newActive = !existing.isActive;
@@ -472,7 +486,10 @@ export const discountService = {
   /**
    * Delete discount
    */
-  async delete(id: string) {
+  async delete(storeId: string, id: string) {
+    const existing = await prisma.discount.findFirst({ where: { id, storeId }, select: { id: true } });
+    if (!existing) throw new Error('Discount not found');
+
     return prisma.discount.delete({
       where: { id },
     });

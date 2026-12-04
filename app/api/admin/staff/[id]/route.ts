@@ -1,23 +1,27 @@
 import { NextResponse } from 'next/server';
 import prisma from '@/lib/database/prisma';
-import { getAdminSession } from '@/lib/auth/session';
-import { checkUserHasPermission } from '@/lib/auth/permissions';
+import { requireStoreAuth } from '@/lib/auth/apiAuth';
 import { auditLogService } from '@/services/auditLogService';
 
 export const dynamic = 'force-dynamic';
 
+function isUserStoreOwner(
+  memberRole: string | null | undefined,
+  roleName: string | null | undefined
+): boolean {
+  return Boolean(
+    memberRole === 'OWNER' || roleName === 'Owner' || roleName === 'Super Admin'
+  );
+}
+
 export async function GET(request: Request, props: { params: Promise<{ id: string }> }) {
   const params = await props.params;
   try {
-    const admin = await getAdminSession();
-    if (!admin) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    const { storeId, errorResponse } = await requireStoreAuth('staff:view');
+    if (errorResponse) return errorResponse;
 
-    if (!checkUserHasPermission(admin, 'staff:view')) {
-      return NextResponse.json({ error: 'Forbidden: Insufficient permissions' }, { status: 403 });
-    }
-
-    const user = await prisma.user.findUnique({
-      where: { id: params.id },
+    const user = await prisma.user.findFirst({
+      where: { id: params.id, storeMembers: { some: { storeId } } },
       include: {
         role: {
           include: {
@@ -26,12 +30,19 @@ export async function GET(request: Request, props: { params: Promise<{ id: strin
             },
           },
         },
+        storeMembers: {
+          where: { storeId },
+          select: { role: true },
+          take: 1,
+        },
       },
     });
 
     if (!user) {
       return NextResponse.json({ error: 'Staff member not found' }, { status: 404 });
     }
+
+    const memberRole = user.storeMembers?.[0]?.role || 'STAFF';
 
     return NextResponse.json({
       success: true,
@@ -41,9 +52,10 @@ export async function GET(request: Request, props: { params: Promise<{ id: strin
         email: user.email,
         role: user.role,
         roleId: user.roleId,
+        memberRole,
         avatar: user.avatar,
         isActive: user.isActive,
-        isSuperAdmin: Boolean(user.isSuperAdmin || user.role.name === 'Owner' || user.role.name === 'Super Admin'),
+        isStoreOwner: isUserStoreOwner(memberRole, user.role.name),
         emailVerified: user.emailVerified,
         invitationStatus: user.invitationStatus,
         lastLoginAt: user.lastLoginAt,
@@ -58,16 +70,19 @@ export async function GET(request: Request, props: { params: Promise<{ id: strin
 export async function PUT(request: Request, props: { params: Promise<{ id: string }> }) {
   const params = await props.params;
   try {
-    const admin = await getAdminSession();
-    if (!admin) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    const { admin, storeId, errorResponse } = await requireStoreAuth('staff:edit');
+    if (errorResponse) return errorResponse;
 
-    if (!checkUserHasPermission(admin, 'staff:edit')) {
-      return NextResponse.json({ error: 'Forbidden: Insufficient permissions' }, { status: 403 });
-    }
-
-    const targetUser = await prisma.user.findUnique({
-      where: { id: params.id },
-      include: { role: true },
+    const targetUser = await prisma.user.findFirst({
+      where: { id: params.id, storeMembers: { some: { storeId } } },
+      include: {
+        role: true,
+        storeMembers: {
+          where: { storeId },
+          select: { role: true },
+          take: 1,
+        },
+      },
     });
 
     if (!targetUser) {
@@ -77,11 +92,11 @@ export async function PUT(request: Request, props: { params: Promise<{ id: strin
     const body = await request.json();
     const { name, roleId } = body;
 
-    // Check if modifying Store Owner
-    const isTargetSuperAdmin = Boolean(targetUser.isSuperAdmin || targetUser.role.name === 'Owner' || targetUser.role.name === 'Super Admin');
+    const targetMemberRole = targetUser.storeMembers?.[0]?.role;
+    const isTargetStoreOwner = isUserStoreOwner(targetMemberRole, targetUser.role.name);
 
     // Protect Store Owner from demotion or role change
-    if (isTargetSuperAdmin && roleId && roleId !== targetUser.roleId) {
+    if (isTargetStoreOwner && roleId && roleId !== targetUser.roleId) {
       return NextResponse.json(
         { error: 'The Store Owner account role is permanent and cannot be changed or demoted.' },
         { status: 403 }
@@ -96,17 +111,17 @@ export async function PUT(request: Request, props: { params: Promise<{ id: strin
       }
 
       const isOwnerRole = newRole.name === 'Owner' || newRole.name === 'Super Admin';
-      if (isOwnerRole && !admin.isSuperAdmin) {
+      const isActingOwner = isUserStoreOwner(admin.memberRole, admin.role);
+      if (isOwnerRole && !isActingOwner) {
         return NextResponse.json(
           { error: 'Staff members cannot promote users to Store Owner.' },
           { status: 403 }
         );
       }
 
-      // There can only be ONE Store Owner
-      if (isOwnerRole && !isTargetSuperAdmin) {
+      if (isOwnerRole && !isTargetStoreOwner) {
         return NextResponse.json(
-          { error: 'Only one permanent Store Owner is allowed in the entire system.' },
+          { error: 'Only one permanent Store Owner is allowed per store.' },
           { status: 403 }
         );
       }
@@ -116,12 +131,13 @@ export async function PUT(request: Request, props: { params: Promise<{ id: strin
       where: { id: params.id },
       data: {
         ...(name ? { name: name.trim() } : {}),
-        ...(roleId && !isTargetSuperAdmin ? { roleId } : {}),
+        ...(roleId && !isTargetStoreOwner ? { roleId } : {}),
       },
       include: { role: true },
     });
 
     await auditLogService.log({
+      storeId,
       userId: admin.id,
       userName: admin.name,
       action: 'STAFF_UPDATED',
@@ -136,38 +152,43 @@ export async function PUT(request: Request, props: { params: Promise<{ id: strin
       user: updatedUser,
     });
   } catch (error: any) {
-    return NextResponse.json({ error: error.message || 'Failed to update staff member' }, { status: 400 });
+    return NextResponse.json(
+      { error: error.message || 'Failed to update staff member' },
+      { status: 400 }
+    );
   }
 }
 
 export async function DELETE(request: Request, props: { params: Promise<{ id: string }> }) {
   const params = await props.params;
   try {
-    const admin = await getAdminSession();
-    if (!admin) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    const { admin, storeId, errorResponse } = await requireStoreAuth('staff:delete');
+    if (errorResponse) return errorResponse;
 
-    if (!checkUserHasPermission(admin, 'staff:delete')) {
-      return NextResponse.json({ error: 'Forbidden: Insufficient permissions' }, { status: 403 });
-    }
-
-    const targetUser = await prisma.user.findUnique({
-      where: { id: params.id },
-      include: { role: true },
+    const targetUser = await prisma.user.findFirst({
+      where: { id: params.id, storeMembers: { some: { storeId } } },
+      include: {
+        role: true,
+        storeMembers: {
+          where: { storeId },
+          select: { role: true },
+          take: 1,
+        },
+      },
     });
 
     if (!targetUser) {
       return NextResponse.json({ error: 'Staff member not found' }, { status: 404 });
     }
 
-    // Absolute protection: Store Owner can NEVER be deleted!
-    if (targetUser.isSuperAdmin || targetUser.role.name === 'Owner' || targetUser.role.name === 'Super Admin') {
+    const targetMemberRole = targetUser.storeMembers?.[0]?.role;
+    if (isUserStoreOwner(targetMemberRole, targetUser.role.name)) {
       return NextResponse.json(
         { error: 'The Store Owner account is permanent and cannot be deleted.' },
         { status: 403 }
       );
     }
 
-    // Cannot delete yourself
     if (targetUser.id === admin.id) {
       return NextResponse.json(
         { error: 'You cannot delete your own active staff account.' },
@@ -180,6 +201,7 @@ export async function DELETE(request: Request, props: { params: Promise<{ id: st
     });
 
     await auditLogService.log({
+      storeId,
       userId: admin.id,
       userName: admin.name,
       action: 'STAFF_DELETED',
@@ -193,6 +215,9 @@ export async function DELETE(request: Request, props: { params: Promise<{ id: st
       message: `Staff member ${targetUser.name} deleted successfully.`,
     });
   } catch (error: any) {
-    return NextResponse.json({ error: error.message || 'Failed to delete staff member' }, { status: 400 });
+    return NextResponse.json(
+      { error: error.message || 'Failed to delete staff member' },
+      { status: 400 }
+    );
   }
 }

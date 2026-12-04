@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { Store, ShieldCheck, Truck, CreditCard, ShoppingBag, Percent, MapPin, SlidersHorizontal } from 'lucide-react';
+import { Store, ShieldCheck, Truck, CreditCard, ShoppingBag, Percent, MapPin, SlidersHorizontal, Layers, Ban } from 'lucide-react';
 import StoreSettingsForm from './StoreSettingsForm';
 import StaffAndRolesManager, { StaffUserItem, RoleItem } from './StaffAndRolesManager';
 import ShippingManager from './ShippingManager';
@@ -11,6 +11,9 @@ import CheckoutSettingsManager from './CheckoutSettingsManager';
 import TaxManager, { TaxRegionItem } from './TaxManager';
 import LocationsManager, { LocationItem } from './LocationsManager';
 import MetafieldsManager, { MetafieldDefinitionItem } from './MetafieldsManager';
+import StoreBillingManager, { MerchantInvoiceRow } from './StoreBillingManager';
+import { DEFAULT_PAYMENT_CONFIG, PlanCardData, PlatformPaymentConfigData } from '@/lib/billingHelpers';
+import type { StoreAccessResult } from '@/lib/stores/storeAccess';
 import { AdminPageHeader } from './ui';
 
 export interface AdminSettingsTabsProps {
@@ -19,7 +22,7 @@ export interface AdminSettingsTabsProps {
   initialStaff: StaffUserItem[];
   initialRoles: RoleItem[];
   currentUserEmail: string;
-  isSuperAdminUser: boolean;
+  isStoreOwnerUser: boolean;
   canViewShipping: boolean;
   initialZones: any[];
   canViewPayments: boolean;
@@ -29,9 +32,28 @@ export interface AdminSettingsTabsProps {
   initialTaxRegions?: TaxRegionItem[];
   initialLocations?: LocationItem[];
   initialMetafieldDefinitions?: MetafieldDefinitionItem[];
+  billingStore?: {
+    id: string;
+    name: string;
+    slug: string;
+    planId: string | null;
+    planTier: string;
+    subscriptionStatus: string;
+    trialEndsAt: string | null;
+    currentPeriodStart?: string | null;
+    currentPeriodEnd?: string | null;
+    hasUsedFreePlan?: boolean;
+    isSuspended?: boolean;
+    suspensionReason?: string | null;
+  } | null;
+  billingAccess?: StoreAccessResult | null;
+  billingOnlyMode?: boolean;
+  availablePlans?: PlanCardData[];
+  storeInvoices?: MerchantInvoiceRow[];
+  paymentConfig?: PlatformPaymentConfigData;
 }
 
-export type SettingsTabKey = 'general' | 'staff' | 'shipping' | 'payments' | 'checkout' | 'tax' | 'locations' | 'metafields';
+export type SettingsTabKey = 'general' | 'billing' | 'staff' | 'shipping' | 'payments' | 'checkout' | 'tax' | 'locations' | 'metafields';
 
 export default function AdminSettingsTabs({
   initialSettings,
@@ -39,7 +61,7 @@ export default function AdminSettingsTabs({
   initialStaff,
   initialRoles,
   currentUserEmail,
-  isSuperAdminUser,
+  isStoreOwnerUser,
   canViewShipping,
   initialZones,
   canViewPayments,
@@ -49,10 +71,19 @@ export default function AdminSettingsTabs({
   initialTaxRegions = [],
   initialLocations = [],
   initialMetafieldDefinitions = [],
+  billingStore = null,
+  billingAccess = null,
+  billingOnlyMode = false,
+  availablePlans = [],
+  storeInvoices = [],
+  paymentConfig = DEFAULT_PAYMENT_CONFIG,
 }: AdminSettingsTabsProps) {
   const searchParams = useSearchParams();
+  const isBillingLocked = Boolean(billingOnlyMode || (billingAccess && !billingAccess.allowed));
 
   const resolveTab = (param: string | null): SettingsTabKey => {
+    if (isBillingLocked) return 'billing';
+    if (param === 'billing' || param === 'plan') return 'billing';
     if (param === 'staff' && canViewStaff) return 'staff';
     if (param === 'shipping' && canViewShipping) return 'shipping';
     if (param === 'payments' && canViewPayments) return 'payments';
@@ -69,9 +100,10 @@ export default function AdminSettingsTabs({
 
   useEffect(() => {
     setActiveTab(resolveTab(searchParams?.get('tab') || null));
-  }, [searchParams, canViewStaff, canViewShipping, canViewPayments, canViewCheckout]);
+  }, [searchParams, canViewStaff, canViewShipping, canViewPayments, canViewCheckout, isBillingLocked]);
 
   const handleTabChange = (tab: SettingsTabKey) => {
+    if (isBillingLocked && tab !== 'billing') return;
     setActiveTab(tab);
     if (typeof window !== 'undefined') {
       const url = new URL(window.location.href);
@@ -95,6 +127,14 @@ export default function AdminSettingsTabs({
         'Configure your store identity, white-labeling, theme colors, currency, taxes, and checkout defaults.',
       icon: Store,
       visible: true,
+    },
+    {
+      key: 'billing',
+      label: 'Plan & Billing',
+      subtitle:
+        'Select your store SaaS plan (Fixed Monthly or Pay-As-You-Go) and review monthly invoices.',
+      icon: Layers,
+      visible: Boolean(billingStore && billingAccess),
     },
     {
       key: 'staff',
@@ -153,7 +193,9 @@ export default function AdminSettingsTabs({
     },
   ];
 
-  const visibleTabs = tabs.filter((t) => t.visible);
+  const visibleTabs = isBillingLocked
+    ? tabs.filter((t) => t.key === 'billing' && t.visible)
+    : tabs.filter((t) => t.visible);
   const currentTab = visibleTabs.find((t) => t.key === activeTab) || visibleTabs[0];
 
   return (
@@ -163,39 +205,66 @@ export default function AdminSettingsTabs({
         subtitle={currentTab?.subtitle}
       />
 
+      {/* Restricted / Suspended Card inside Billing Section */}
+      {isBillingLocked && billingAccess && (
+        <div className="rounded-2xl border border-rose-200 bg-rose-50/90 p-5 flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+          <div className="flex items-start gap-3">
+            <div className="w-10 h-10 rounded-xl bg-white border border-rose-200 text-rose-600 flex items-center justify-center shrink-0">
+              <Ban className="w-5 h-5" />
+            </div>
+            <div className="space-y-1">
+              <div className="flex items-center gap-2 flex-wrap">
+                <h2 className="text-sm font-bold text-rose-950">{billingAccess.title}</h2>
+                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-rose-100 text-rose-800 border border-rose-200">
+                  {billingAccess.effectiveStatus}
+                </span>
+              </div>
+              <p className="text-xs text-rose-900 leading-relaxed max-w-2xl">
+                {billingAccess.message}
+              </p>
+              <p className="text-[11px] font-medium text-rose-800">
+                All other admin tabs and storefront routes are locked until this restriction is resolved. Only the Plan &amp; Billing section is accessible.
+              </p>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Top Settings Navigation Tabs */}
-      <div className="border-b border-[#e1e3e5]">
-        <nav className="flex items-center gap-1 -mb-px overflow-x-auto" aria-label="Settings tabs">
-          {visibleTabs.map((tab) => {
-            const isActive = activeTab === tab.key;
-            const Icon = tab.icon;
-            return (
-              <button
-                key={tab.key}
-                type="button"
-                onClick={() => handleTabChange(tab.key)}
-                className={`group inline-flex items-center gap-2 px-4 py-2.5 text-xs sm:text-[13px] font-semibold border-b-2 transition-all cursor-pointer whitespace-nowrap ${
-                  isActive
-                    ? 'border-[var(--brand-primary,#1a1a1a)] text-[var(--brand-primary,#1a1a1a)]'
-                    : 'border-transparent text-[#6d7175] hover:text-[#202223] hover:border-neutral-300'
-                }`}
-              >
-                <Icon
-                  className={`w-4 h-4 transition-colors ${
+      {!isBillingLocked && (
+        <div className="border-b border-[#e1e3e5]">
+          <nav className="flex items-center gap-1 -mb-px overflow-x-auto" aria-label="Settings tabs">
+            {visibleTabs.map((tab) => {
+              const isActive = activeTab === tab.key;
+              const Icon = tab.icon;
+              return (
+                <button
+                  key={tab.key}
+                  type="button"
+                  onClick={() => handleTabChange(tab.key)}
+                  className={`group inline-flex items-center gap-2 px-4 py-2.5 text-xs sm:text-[13px] font-semibold border-b-2 transition-all cursor-pointer whitespace-nowrap ${
                     isActive
-                      ? 'text-[var(--brand-primary,#1a1a1a)]'
-                      : 'text-[#8c9196] group-hover:text-[#202223]'
+                      ? 'border-[var(--brand-primary,#1a1a1a)] text-[var(--brand-primary,#1a1a1a)]'
+                      : 'border-transparent text-[#6d7175] hover:text-[#202223] hover:border-neutral-300'
                   }`}
-                />
-                <span>{tab.label}</span>
-              </button>
-            );
-          })}
-        </nav>
-      </div>
+                >
+                  <Icon
+                    className={`w-4 h-4 transition-colors ${
+                      isActive
+                        ? 'text-[var(--brand-primary,#1a1a1a)]'
+                        : 'text-[#8c9196] group-hover:text-[#202223]'
+                    }`}
+                  />
+                  <span>{tab.label}</span>
+                </button>
+              );
+            })}
+          </nav>
+        </div>
+      )}
 
       {/* Tab Content */}
-      {activeTab === 'general' && (
+      {!isBillingLocked && activeTab === 'general' && (
         <StoreSettingsForm
           initialSettings={initialSettings}
           embeddedInTabs
@@ -203,45 +272,55 @@ export default function AdminSettingsTabs({
         />
       )}
 
-      {activeTab === 'staff' && canViewStaff && (
+      {(activeTab === 'billing' || isBillingLocked) && billingStore && billingAccess && (
+        <StoreBillingManager
+          store={billingStore}
+          access={billingAccess}
+          plans={availablePlans}
+          invoices={storeInvoices}
+          paymentConfig={paymentConfig}
+        />
+      )}
+
+      {!isBillingLocked && activeTab === 'staff' && canViewStaff && (
         <StaffAndRolesManager
           initialStaff={initialStaff}
           initialRoles={initialRoles}
           currentUserEmail={currentUserEmail}
-          isSuperAdminUser={isSuperAdminUser}
+          isStoreOwnerUser={isStoreOwnerUser}
         />
       )}
 
-      {activeTab === 'shipping' && canViewShipping && (
+      {!isBillingLocked && activeTab === 'shipping' && canViewShipping && (
         <ShippingManager initialZones={initialZones} />
       )}
 
-      {activeTab === 'payments' && canViewPayments && (
+      {!isBillingLocked && activeTab === 'payments' && canViewPayments && (
         <PaymentMethodsManager initialMethods={initialPaymentMethods} />
       )}
 
-      {activeTab === 'checkout' && canViewCheckout && initialCheckoutSettings && (
+      {!isBillingLocked && activeTab === 'checkout' && canViewCheckout && initialCheckoutSettings && (
         <CheckoutSettingsManager
           initialSettings={initialCheckoutSettings}
           storeName={initialSettings?.storeName || 'Emartly'}
         />
       )}
 
-      {activeTab === 'tax' && (
+      {!isBillingLocked && activeTab === 'tax' && (
         <TaxManager
           initialRegions={initialTaxRegions}
           defaultTaxRate={initialSettings?.taxRate ?? 0.08}
         />
       )}
 
-      {activeTab === 'locations' && (
+      {!isBillingLocked && activeTab === 'locations' && (
         <LocationsManager
           initialLocations={initialLocations}
           defaultCountry={initialSettings?.country || 'United States'}
         />
       )}
 
-      {activeTab === 'metafields' && (
+      {!isBillingLocked && activeTab === 'metafields' && (
         <MetafieldsManager initialDefinitions={initialMetafieldDefinitions} />
       )}
     </div>

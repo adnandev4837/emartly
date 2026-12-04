@@ -3,11 +3,11 @@ import { settingsService } from '@/services/settingsService';
 import prisma from '@/lib/database/prisma';
 import StorefrontFiltersForm from '@/components/admin/StorefrontFiltersForm';
 
-export default async function StorefrontFiltersApp() {
+export default async function StorefrontFiltersApp({ storeId }: { storeId: string }) {
   const [settings, collections, products] = await Promise.all([
-    settingsService.getStoreSettings(),
+    settingsService.getStoreSettings(storeId),
     prisma.collection.findMany({
-      where: { status: 'ACTIVE' },
+      where: { storeId, status: 'ACTIVE' },
       select: {
         id: true,
         title: true,
@@ -16,7 +16,7 @@ export default async function StorefrontFiltersApp() {
       orderBy: { title: 'asc' },
     }),
     prisma.product.findMany({
-      where: { status: 'ACTIVE' },
+      where: { storeId, status: 'ACTIVE' },
       select: {
         id: true,
         title: true,

@@ -12,6 +12,7 @@ import {
   AdminPortal,
 } from '@/components/admin/ui';
 import { formatPrice } from '@/lib/utilities';
+import { useAdminHref } from '@/components/admin/AdminRouteContext';
 import {
   Package,
   Search,
@@ -60,6 +61,7 @@ export default function ProductsTableClient({
   productTypes,
 }: ProductsTableClientProps) {
   const router = useRouter();
+  const buildAdminHref = useAdminHref();
   const searchParams = useSearchParams();
 
   const [products, setProducts] = useState<any[]>(initialProducts);
@@ -137,12 +139,12 @@ export default function ProductsTableClient({
       params.delete(key);
     }
     params.set('page', '1');
-    router.push(`/admin/products?${params.toString()}`);
+    router.push(buildAdminHref(`/admin/products?${params.toString()}`));
   };
 
   const clearAllFilters = () => {
     setSearchValue('');
-    router.push('/admin/products');
+    router.push(buildAdminHref('/admin/products'));
   };
 
   const handleSelectAll = () => {
@@ -471,7 +473,7 @@ export default function ProductsTableClient({
 
                 <div className="flex items-center gap-2 shrink-0 flex-wrap">
                   <Link
-                    href="/admin/products/bulk"
+                    href={buildAdminHref('/admin/products/bulk')}
                     className="inline-flex items-center px-3 py-2 bg-white border border-[#c9cccf] hover:bg-[#f6f6f7] text-[#202223] rounded-xl text-xs font-semibold shadow-2xs transition-colors"
                   >
                     <span>Bulk edit</span>
@@ -494,7 +496,7 @@ export default function ProductsTableClient({
                   </button>
 
                   <Link
-                    href="/admin/products/new"
+                    href={buildAdminHref('/admin/products/new')}
                     className="inline-flex items-center justify-center gap-1.5 px-4 py-2 bg-[var(--brand-primary,#1a1a1a)] hover:opacity-90 text-white rounded-xl text-xs font-semibold shadow-xs transition-all shrink-0"
                   >
                     <Plus className="w-3.5 h-3.5" />
@@ -671,7 +673,7 @@ export default function ProductsTableClient({
                       </button>
                     ) : (
                       <Link
-                        href="/admin/products/new"
+                        href={buildAdminHref('/admin/products/new')}
                         className="inline-flex items-center gap-1.5 px-4 py-2 bg-[var(--brand-primary,#1a1a1a)] hover:opacity-90 text-white rounded-xl text-xs font-semibold shadow-xs transition-all"
                       >
                         <Plus className="w-3.5 h-3.5" />
@@ -738,7 +740,7 @@ export default function ProductsTableClient({
                           key={product.id}
                           onClick={() => {
                             setNavigatingId(product.id);
-                            router.push(`/admin/products/${product.id}`);
+                            router.push(buildAdminHref(`/admin/products/${product.id}`));
                           }}
                           className={`group transition-colors cursor-pointer ${
                             isSelected ? 'bg-[#f4f6f8]' : 'hover:bg-[#f6f6f7]'

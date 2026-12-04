@@ -17,11 +17,13 @@ import {
   Loader2,
 } from 'lucide-react';
 import { AdminPageHeader, AdminSaveBar, useAdminToast } from '@/components/admin/ui';
+import { useAdminHref } from '@/components/admin/AdminRouteContext';
 import { DiscountCategory, DiscountMethod, DiscountValueType } from '@/types/discount';
 
 export default function EditDiscountPage(props: { params: Promise<{ id: string }> }) {
   const params = use(props.params);
   const router = useRouter();
+  const buildAdminHref = useAdminHref();
   const { showToast } = useAdminToast();
 
   // Primary Selection
@@ -485,7 +487,7 @@ export default function EditDiscountPage(props: { params: Promise<{ id: string }
       }
 
       showToast('Changes saved', 'success');
-      router.push('/admin/discounts');
+      router.push(buildAdminHref('/admin/discounts'));
       router.refresh();
     } catch (err: any) {
       setError(err.message || 'Error updating discount');

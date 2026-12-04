@@ -19,6 +19,7 @@ import {
   Check,
 } from 'lucide-react';
 import { AdminConfirmDialog } from '@/components/admin/ui';
+import { useAdminHref } from '@/components/admin/AdminRouteContext';
 import { AppDefinition, AppIconName } from '@/apps/registry';
 import { WhatsAppSvgIcon } from '@/components/storefront/WhatsAppFloatingButton';
 
@@ -88,6 +89,7 @@ export default function AppStoreListingClient({
   initiallyInstalled,
 }: AppStoreListingClientProps) {
   const router = useRouter();
+  const buildAdminHref = useAdminHref();
   const [isInstalled, setIsInstalled] = useState(initiallyInstalled);
   const [busy, setBusy] = useState(false);
   const [uninstallOpen, setUninstallOpen] = useState(false);
@@ -162,7 +164,7 @@ export default function AppStoreListingClient({
           </div>
 
           <Link
-            href="/admin/apps"
+            href={buildAdminHref('/admin/apps')}
             className="inline-flex items-center gap-1.5 text-xs font-medium text-[#6d7175] hover:text-[#1a1a1a] transition-colors"
           >
             <ArrowLeft className="w-3.5 h-3.5" />

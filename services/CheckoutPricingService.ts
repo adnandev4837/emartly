@@ -15,13 +15,16 @@ export const CheckoutPricingService = {
   /**
    * Helper: Enrich raw cart items with collections, categories, and tags from database.
    */
-  async enrichLineItems(rawItems: any[]): Promise<LineItemInput[]> {
+  async enrichLineItems(rawItems: any[], storeId?: string): Promise<LineItemInput[]> {
     if (!rawItems || rawItems.length === 0) return [];
 
     const productIds = Array.from(new Set(rawItems.map((i) => i.productId || i.variant?.productId).filter(Boolean)));
 
     const products = await prisma.product.findMany({
-      where: { id: { in: productIds as string[] } },
+      where: {
+        id: { in: productIds as string[] },
+        ...(storeId ? { storeId } : {}),
+      },
       include: {
         collectionProducts: {
           select: { collectionId: true },
@@ -63,18 +66,20 @@ export const CheckoutPricingService = {
   /**
    * Calculate complete authoritative pricing breakdown.
    */
-  async calculatePricing(context: PricingContext): Promise<PricingBreakdown> {
+  async calculatePricing(storeId: string, context: PricingContext): Promise<PricingBreakdown> {
     const subtotal = Number(
       context.items.reduce((sum, item) => sum + item.lineTotal, 0).toFixed(2)
     );
 
     const safeContext = {
       ...context,
+      storeId,
       subtotal,
     };
 
     // 1. Evaluate candidate automatic discounts
     const automaticCandidates = await AutomaticDiscountService.evaluateAutomaticDiscounts(
+      storeId,
       safeContext
     );
 
@@ -86,6 +91,7 @@ export const CheckoutPricingService = {
 
     if (safeContext.discountCode && safeContext.discountCode.trim()) {
       const validation = await DiscountValidationService.validateCode(
+        storeId,
         safeContext.discountCode,
         safeContext
       );
@@ -166,7 +172,7 @@ export const CheckoutPricingService = {
     }
 
     // 5. Shipping fee calculations
-    const storeSettings = await prisma.storeSettings.findFirst();
+    const storeSettings = await prisma.storeSettings.findUnique({ where: { storeId } });
     const originalShippingFee = safeContext.shippingMethod
       ? Number(
           safeContext.shippingMethod.originalPrice !== undefined
@@ -201,7 +207,7 @@ export const CheckoutPricingService = {
     // 7. Taxes (only applied when an active TaxRegion matches at checkout)
     let taxRate = 0;
     const activeTaxRegions = await prisma.taxRegion.findMany({
-      where: { isActive: true },
+      where: { storeId, isActive: true },
     });
 
     if (activeTaxRegions.length > 0) {

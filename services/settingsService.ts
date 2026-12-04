@@ -3,13 +3,19 @@ import { slugify } from '@/lib/utilities';
 
 export const settingsService = {
   // Store Settings
-  async getStoreSettings() {
-    let settings = await prisma.storeSettings.findFirst();
+  async getStoreSettings(storeId: string) {
+    let settings = await prisma.storeSettings.findUnique({
+      where: { storeId },
+    });
     if (!settings) {
+      const store = await prisma.store.findUnique({
+        where: { id: storeId },
+        select: { name: true },
+      });
       settings = await prisma.storeSettings.create({
         data: {
-          id: 'default-store-settings',
-          storeName: 'Emartly',
+          storeId,
+          storeName: store?.name || 'Emartly',
           storeEmail: 'support@emartly.store',
           logoUrl: '/uploads/emartly-logo.png',
           faviconUrl: '/uploads/emartly-logo.png',
@@ -19,17 +25,19 @@ export const settingsService = {
     return settings;
   },
 
-  async updateStoreSettings(data: any) {
-    const existing = await this.getStoreSettings();
+  async updateStoreSettings(storeId: string, data: any) {
+    const existing = await this.getStoreSettings(storeId);
+    const { storeId: _ignoredStoreId, id: _ignoredId, ...safeData } = data || {};
     return prisma.storeSettings.update({
       where: { id: existing.id },
-      data,
+      data: safeData,
     });
   },
 
   // Menus & Navigation
-  async getMenus() {
+  async getMenus(storeId: string) {
     return prisma.menu.findMany({
+      where: { storeId },
       include: {
         items: {
           orderBy: { position: 'asc' },
@@ -43,9 +51,14 @@ export const settingsService = {
     });
   },
 
-  async getMenuByHandle(handle: string) {
+  async getMenuByHandle(storeId: string, handle: string) {
     return prisma.menu.findUnique({
-      where: { handle },
+      where: {
+        storeId_handle: {
+          storeId,
+          handle,
+        },
+      },
       include: {
         items: {
           where: { parentId: null },
@@ -60,13 +73,22 @@ export const settingsService = {
     });
   },
 
-  async createMenuItem(data: {
-    menuId: string;
-    title: string;
-    url: string;
-    type?: string;
-    parentId?: string;
-  }) {
+  async createMenuItem(
+    storeId: string,
+    data: {
+      menuId: string;
+      title: string;
+      url: string;
+      type?: string;
+      parentId?: string;
+    }
+  ) {
+    const menu = await prisma.menu.findFirst({
+      where: { id: data.menuId, storeId },
+      select: { id: true },
+    });
+    if (!menu) throw new Error('Menu not found for this store.');
+
     const count = await prisma.menuItem.count({
       where: { menuId: data.menuId },
     });
@@ -83,44 +105,70 @@ export const settingsService = {
     });
   },
 
-  async updateMenuItem(id: string, data: { title?: string; url?: string; position?: number }) {
+  async updateMenuItem(
+    storeId: string,
+    id: string,
+    data: { title?: string; url?: string; position?: number }
+  ) {
+    const existing = await prisma.menuItem.findFirst({
+      where: { id, menu: { storeId } },
+      select: { id: true },
+    });
+    if (!existing) throw new Error('Menu item not found for this store.');
+
     return prisma.menuItem.update({
       where: { id },
       data,
     });
   },
 
-  async deleteMenuItem(id: string) {
+  async deleteMenuItem(storeId: string, id: string) {
+    const existing = await prisma.menuItem.findFirst({
+      where: { id, menu: { storeId } },
+      select: { id: true },
+    });
+    if (!existing) throw new Error('Menu item not found for this store.');
+
     return prisma.menuItem.delete({
       where: { id },
     });
   },
 
   // CMS Pages
-  async getPages() {
+  async getPages(storeId: string) {
     return prisma.page.findMany({
+      where: { storeId },
       orderBy: { updatedAt: 'desc' },
     });
   },
 
-  async getPageByHandle(handle: string) {
+  async getPageByHandle(storeId: string, handle: string) {
     return prisma.page.findUnique({
-      where: { handle },
+      where: {
+        storeId_handle: {
+          storeId,
+          handle,
+        },
+      },
     });
   },
 
-  async createPage(data: {
-    title: string;
-    handle?: string;
-    content: string;
-    template?: string;
-    isPublished?: boolean;
-    seoTitle?: string;
-    seoDescription?: string;
-  }) {
+  async createPage(
+    storeId: string,
+    data: {
+      title: string;
+      handle?: string;
+      content: string;
+      template?: string;
+      isPublished?: boolean;
+      seoTitle?: string;
+      seoDescription?: string;
+    }
+  ) {
     const handle = data.handle ? slugify(data.handle) : slugify(data.title);
     return prisma.page.create({
       data: {
+        storeId,
         title: data.title,
         handle,
         content: data.content,
@@ -132,32 +180,47 @@ export const settingsService = {
     });
   },
 
-  async updatePage(id: string, data: any) {
-    if (data.title && !data.handle) {
-      data.handle = slugify(data.title);
+  async updatePage(storeId: string, id: string, data: any) {
+    const existing = await prisma.page.findFirst({
+      where: { id, storeId },
+      select: { id: true },
+    });
+    if (!existing) throw new Error('Page not found for this store.');
+
+    const { storeId: _ignoredStoreId, id: _ignoredId, ...safeData } = data || {};
+    if (safeData.title && !safeData.handle) {
+      safeData.handle = slugify(safeData.title);
     }
     return prisma.page.update({
       where: { id },
-      data,
+      data: safeData,
     });
   },
 
-  async deletePage(id: string) {
+  async deletePage(storeId: string, id: string) {
+    const existing = await prisma.page.findFirst({
+      where: { id, storeId },
+      select: { id: true },
+    });
+    if (!existing) throw new Error('Page not found for this store.');
+
     return prisma.page.delete({
       where: { id },
     });
   },
 
   // Media
-  async getMedia() {
+  async getMedia(storeId: string) {
     return prisma.media.findMany({
+      where: { storeId },
       include: { folder: true },
       orderBy: { createdAt: 'desc' },
     });
   },
 
-  async getMediaFolders() {
+  async getMediaFolders(storeId: string) {
     return prisma.mediaFolder.findMany({
+      where: { storeId },
       include: {
         _count: {
           select: { media: true },
@@ -167,9 +230,9 @@ export const settingsService = {
     });
   },
 
-  async createMediaFolder(name: string) {
+  async createMediaFolder(storeId: string, name: string) {
     return prisma.mediaFolder.create({
-      data: { name: name.trim() },
+      data: { storeId, name: name.trim() },
       include: {
         _count: {
           select: { media: true },
@@ -178,7 +241,13 @@ export const settingsService = {
     });
   },
 
-  async renameMediaFolder(id: string, name: string) {
+  async renameMediaFolder(storeId: string, id: string, name: string) {
+    const existing = await prisma.mediaFolder.findFirst({
+      where: { id, storeId },
+      select: { id: true },
+    });
+    if (!existing) throw new Error('Media folder not found for this store.');
+
     return prisma.mediaFolder.update({
       where: { id },
       data: { name: name.trim() },
@@ -190,23 +259,41 @@ export const settingsService = {
     });
   },
 
-  async deleteMediaFolder(id: string) {
+  async deleteMediaFolder(storeId: string, id: string) {
+    const existing = await prisma.mediaFolder.findFirst({
+      where: { id, storeId },
+      select: { id: true },
+    });
+    if (!existing) throw new Error('Media folder not found for this store.');
+
     return prisma.mediaFolder.delete({
       where: { id },
     });
   },
 
-  async createMedia(data: {
-    fileName: string;
-    fileUrl: string;
-    fileType?: string;
-    fileSize?: number;
-    mimeType?: string;
-    altText?: string;
-    folderId?: string | null;
-  }) {
+  async createMedia(
+    storeId: string,
+    data: {
+      fileName: string;
+      fileUrl: string;
+      fileType?: string;
+      fileSize?: number;
+      mimeType?: string;
+      altText?: string;
+      folderId?: string | null;
+    }
+  ) {
+    if (data.folderId) {
+      const folder = await prisma.mediaFolder.findFirst({
+        where: { id: data.folderId, storeId },
+        select: { id: true },
+      });
+      if (!folder) throw new Error('Media folder not found for this store.');
+    }
+
     return prisma.media.create({
       data: {
+        storeId,
         fileName: data.fileName,
         fileUrl: data.fileUrl,
         fileType: data.fileType || 'image',
@@ -219,36 +306,55 @@ export const settingsService = {
     });
   },
 
-  async moveMediaToFolder(ids: string[], folderId: string | null) {
+  async moveMediaToFolder(storeId: string, ids: string[], folderId: string | null) {
+    if (folderId) {
+      const folder = await prisma.mediaFolder.findFirst({
+        where: { id: folderId, storeId },
+        select: { id: true },
+      });
+      if (!folder) throw new Error('Media folder not found for this store.');
+    }
+
     return prisma.media.updateMany({
-      where: { id: { in: ids } },
+      where: { id: { in: ids }, storeId },
       data: { folderId: folderId || null },
     });
   },
 
-  async deleteMedia(id: string) {
+  async deleteMedia(storeId: string, id: string) {
+    const existing = await prisma.media.findFirst({
+      where: { id, storeId },
+      select: { id: true },
+    });
+    if (!existing) throw new Error('Media item not found for this store.');
+
     return prisma.media.delete({
       where: { id },
     });
   },
 
   // Tax Regions
-  async getTaxRegions() {
+  async getTaxRegions(storeId: string) {
     return prisma.taxRegion.findMany({
+      where: { storeId },
       orderBy: [{ countryName: 'asc' }, { regionCode: 'asc' }],
     });
   },
 
-  async createTaxRegion(data: {
-    countryCode: string;
-    countryName: string;
-    regionCode?: string | null;
-    taxName?: string;
-    taxRate: number;
-    isActive?: boolean;
-  }) {
+  async createTaxRegion(
+    storeId: string,
+    data: {
+      countryCode: string;
+      countryName: string;
+      regionCode?: string | null;
+      taxName?: string;
+      taxRate: number;
+      isActive?: boolean;
+    }
+  ) {
     return prisma.taxRegion.create({
       data: {
+        storeId,
         countryCode: data.countryCode.trim().toUpperCase(),
         countryName: data.countryName.trim(),
         regionCode: data.regionCode?.trim() || null,
@@ -260,6 +366,7 @@ export const settingsService = {
   },
 
   async updateTaxRegion(
+    storeId: string,
     id: string,
     data: {
       countryCode?: string;
@@ -270,6 +377,12 @@ export const settingsService = {
       isActive?: boolean;
     }
   ) {
+    const existing = await prisma.taxRegion.findFirst({
+      where: { id, storeId },
+      select: { id: true },
+    });
+    if (!existing) throw new Error('Tax region not found for this store.');
+
     return prisma.taxRegion.update({
       where: { id },
       data: {
@@ -285,19 +398,26 @@ export const settingsService = {
     });
   },
 
-  async deleteTaxRegion(id: string) {
+  async deleteTaxRegion(storeId: string, id: string) {
+    const existing = await prisma.taxRegion.findFirst({
+      where: { id, storeId },
+      select: { id: true },
+    });
+    if (!existing) throw new Error('Tax region not found for this store.');
+
     return prisma.taxRegion.delete({
       where: { id },
     });
   },
 
   // Locations (for Inventory)
-  async ensureDefaultLocation() {
-    const count = await prisma.location.count();
+  async ensureDefaultLocation(storeId: string) {
+    const count = await prisma.location.count({ where: { storeId } });
     if (count === 0) {
-      const store = await prisma.storeSettings.findFirst();
+      const store = await prisma.storeSettings.findUnique({ where: { storeId } });
       await prisma.location.create({
         data: {
+          storeId,
           name: store?.storeName ? `${store.storeName} (Main)` : 'Shop location',
           address: store?.address || null,
           city: store?.city || null,
@@ -309,26 +429,31 @@ export const settingsService = {
     }
   },
 
-  async getLocations() {
-    await this.ensureDefaultLocation();
+  async getLocations(storeId: string) {
+    await this.ensureDefaultLocation(storeId);
     return prisma.location.findMany({
+      where: { storeId },
       orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }],
     });
   },
 
-  async createLocation(data: {
-    name: string;
-    address?: string | null;
-    city?: string | null;
-    country?: string | null;
-    isDefault?: boolean;
-    isActive?: boolean;
-  }) {
+  async createLocation(
+    storeId: string,
+    data: {
+      name: string;
+      address?: string | null;
+      city?: string | null;
+      country?: string | null;
+      isDefault?: boolean;
+      isActive?: boolean;
+    }
+  ) {
     if (data.isDefault) {
-      await prisma.location.updateMany({ data: { isDefault: false } });
+      await prisma.location.updateMany({ where: { storeId }, data: { isDefault: false } });
     }
     return prisma.location.create({
       data: {
+        storeId,
         name: data.name.trim(),
         address: data.address?.trim() || null,
         city: data.city?.trim() || null,
@@ -340,6 +465,7 @@ export const settingsService = {
   },
 
   async updateLocation(
+    storeId: string,
     id: string,
     data: {
       name?: string;
@@ -350,9 +476,15 @@ export const settingsService = {
       isActive?: boolean;
     }
   ) {
+    const existing = await prisma.location.findFirst({
+      where: { id, storeId },
+      select: { id: true },
+    });
+    if (!existing) throw new Error('Location not found for this store.');
+
     if (data.isDefault) {
       await prisma.location.updateMany({
-        where: { id: { not: id } },
+        where: { storeId, id: { not: id } },
         data: { isDefault: false },
       });
     }
@@ -369,15 +501,26 @@ export const settingsService = {
     });
   },
 
-  async deleteLocation(id: string) {
+  async deleteLocation(storeId: string, id: string) {
+    const existing = await prisma.location.findFirst({
+      where: { id, storeId },
+      select: { id: true },
+    });
+    if (!existing) throw new Error('Location not found for this store.');
+
     return prisma.location.delete({
       where: { id },
     });
   },
 
   // Staff and Roles
-  async getStaffUsers() {
+  async getStaffUsers(storeId: string) {
     return prisma.user.findMany({
+      where: {
+        storeMembers: {
+          some: { storeId },
+        },
+      },
       include: {
         role: true,
       },
@@ -398,8 +541,8 @@ export const settingsService = {
   },
 
   // Customers
-  async getCustomers(search?: string) {
-    const where: any = {};
+  async getCustomers(storeId: string, search?: string) {
+    const where: any = { storeId };
     if (search) {
       where.OR = [
         { email: { contains: search } },
@@ -420,9 +563,9 @@ export const settingsService = {
     });
   },
 
-  async getCustomerById(id: string) {
-    return prisma.customer.findUnique({
-      where: { id },
+  async getCustomerById(storeId: string, id: string) {
+    return prisma.customer.findFirst({
+      where: { id, storeId },
       include: {
         orders: {
           include: { items: true, payments: true },

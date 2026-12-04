@@ -1,6 +1,7 @@
 import React from 'react';
 import { notFound, redirect } from 'next/navigation';
 import { getAdminSession } from '@/lib/auth/session';
+import { resolveAdminStoreId } from '@/lib/stores/storeContext';
 import prisma from '@/lib/database/prisma';
 import PageForm from '@/components/admin/PageForm';
 
@@ -14,9 +15,10 @@ export default async function EditContentPage(
   const params = await props.params;
   const admin = await getAdminSession();
   if (!admin) redirect('/admin/login');
+  const storeId = await resolveAdminStoreId(admin);
 
-  const page = await prisma.page.findUnique({
-    where: { id: params.id },
+  const page = await prisma.page.findFirst({
+    where: { id: params.id, storeId },
   });
 
   if (!page) notFound();

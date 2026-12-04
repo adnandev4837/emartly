@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import Link from 'next/link';
+import StorefrontLink from '../StorefrontLink';
 import { Star, ShieldCheck, Truck, RefreshCw, ChevronDown, ChevronRight } from 'lucide-react';
 import { useCart } from '../CartContext';
 import ProductGallery from '../ProductGallery';
@@ -85,13 +85,13 @@ export default function ProductInformationSection({
     <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12">
       {settings.showBreadcrumbs !== false && (
         <nav className="flex items-center space-x-2 text-xs text-gray-400 mb-8">
-          <Link href="/" className="hover:text-gray-900 transition-colors">
+          <StorefrontLink href="/" className="hover:text-gray-900 transition-colors">
             Home
-          </Link>
+          </StorefrontLink>
           <ChevronRight className="w-3.5 h-3.5" />
-          <Link href="/collections/all" className="hover:text-gray-900 transition-colors">
+          <StorefrontLink href="/collections/all" className="hover:text-gray-900 transition-colors">
             Catalog
-          </Link>
+          </StorefrontLink>
           <ChevronRight className="w-3.5 h-3.5" />
           <span className="text-gray-900 font-medium truncate">{product.title}</span>
         </nav>
@@ -225,12 +225,12 @@ export default function ProductInformationSection({
                       </button>
                     </div>
 
-                    <Link
+                    <StorefrontLink
                       href="/checkout"
                       className="block w-full text-center py-3 px-6 rounded-md font-semibold text-xs tracking-wider uppercase bg-emerald-700 hover:bg-emerald-800 text-white transition-colors"
                     >
                       Instant Checkout
-                    </Link>
+                    </StorefrontLink>
                   </div>
                 );
 

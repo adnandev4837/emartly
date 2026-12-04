@@ -2,14 +2,21 @@ import type { Metadata } from 'next';
 import './globals.css';
 import GlobalNavigationLoader from '@/components/GlobalNavigationLoader';
 import prisma from '@/lib/database/prisma';
+import { resolveOptionalStoreId } from '@/lib/stores/storeContext';
 
 export const dynamic = 'force-dynamic';
 
 export async function generateMetadata(): Promise<Metadata> {
   try {
-    const settings = await prisma.storeSettings.findFirst({
-      select: { storeName: true, faviconUrl: true, logoUrl: true },
-    });
+    const storeId = await resolveOptionalStoreId();
+    const settings = storeId
+      ? await prisma.storeSettings.findUnique({
+          where: { storeId },
+          select: { storeName: true, faviconUrl: true, logoUrl: true },
+        })
+      : await prisma.storeSettings.findFirst({
+          select: { storeName: true, faviconUrl: true, logoUrl: true },
+        });
     const name = settings?.storeName || 'Emartly';
     const icon = settings?.faviconUrl || settings?.logoUrl || '/uploads/emartly-logo.png';
     return {
@@ -41,9 +48,15 @@ export default async function RootLayout({
   let secondaryColor = '#008060';
 
   try {
-    const settings = await prisma.storeSettings.findFirst({
-      select: { primaryColor: true, secondaryColor: true },
-    });
+    const storeId = await resolveOptionalStoreId();
+    const settings = storeId
+      ? await prisma.storeSettings.findUnique({
+          where: { storeId },
+          select: { primaryColor: true, secondaryColor: true },
+        })
+      : await prisma.storeSettings.findFirst({
+          select: { primaryColor: true, secondaryColor: true },
+        });
     if (settings?.primaryColor) primaryColor = settings.primaryColor;
     if (settings?.secondaryColor) secondaryColor = settings.secondaryColor;
   } catch {

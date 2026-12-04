@@ -3,32 +3,39 @@ import bcrypt from 'bcryptjs';
 import prisma from '@/lib/database/prisma';
 import { mailService } from './mailService';
 import { auditLogService } from './auditLogService';
+import { storeService, StoreError } from './storeService';
+import { calculateTrialEndsAt, getDefaultTrialDays, validateStoreSlug } from '@/lib/stores/storeHelpers';
+import { calculateFreePlanEndsAt } from '@/lib/billingHelpers';
+import { billingService } from '@/lib/billing';
 
 export interface RegisterSuperAdminInput {
   email: string;
   password: string;
   name: string;
   storeName: string;
+  storeSlug?: string;
+  trialDays?: number;
 }
 
 export interface InviteStaffInput {
   name: string;
   email: string;
   roleId: string;
+  storeId?: string | null;
   inviterId?: string;
   inviterName?: string;
 }
 
 export const staffAuthService = {
   /**
-   * Check if an Owner is already registered and verified.
+   * Check if a Store Owner is already registered and verified.
    */
   async getSuperAdminStatus() {
     const owner = await prisma.user.findFirst({
       where: {
         OR: [
-          { isSuperAdmin: true },
           { role: { name: { in: ['Owner', 'Super Admin'] } } },
+          { storeMembers: { some: { role: 'OWNER' } } },
         ],
       },
       include: { role: true },
@@ -48,84 +55,154 @@ export const staffAuthService = {
   },
 
   /**
-   * Register the initial Owner (One-Time Setup).
-   * Once an Owner exists and is verified, this is permanently locked.
+   * Register a Store Owner and create their Store + StoreMember (OWNER) record.
+   * Enforces one-store-per-user and validates/normalizes the store slug.
    */
   async registerSuperAdmin(input: RegisterSuperAdminInput) {
     const normalizedEmail = input.email.toLowerCase().trim();
 
-    // Check if an account with this email already exists
-    const existingUser = await prisma.user.findUnique({
-      where: { email: normalizedEmail },
-    });
-
-    if (existingUser) {
-      throw new Error('This email address is already registered. Please use a unique email address.');
-    }
-
-    // Ensure Owner role exists
-    let ownerRole = await prisma.role.findFirst({
-      where: { name: { in: ['Owner', 'Super Admin'] } },
-    });
-
-    if (!ownerRole) {
-      ownerRole = await prisma.role.create({
-        data: {
-          name: 'Owner',
-          description: 'Permanent unrestricted access to all store operations, finances, settings, staff, and roles (Store Owner).',
-          isSystem: true,
-        },
-      });
+    if (!input.name || !input.name.trim()) {
+      throw new StoreError('Full Name is required.', 400, 'NAME_REQUIRED');
     }
 
     // Password validation
     if (!input.password || input.password.length < 8) {
-      throw new Error('Password must be at least 8 characters long.');
+      throw new StoreError('Password must be at least 8 characters long.', 400, 'WEAK_PASSWORD');
     }
 
     // Store Name validation
     if (!input.storeName || !input.storeName.trim()) {
-      throw new Error('Store Name is required.');
+      throw new StoreError('Store Name is required.', 400, 'STORE_NAME_REQUIRED');
     }
 
     const trimmedStoreName = input.storeName.trim();
-
-    // Update or create StoreSettings with the configured store name
-    const existingSettings = await prisma.storeSettings.findFirst();
-    if (existingSettings) {
-      await prisma.storeSettings.update({
-        where: { id: existingSettings.id },
-        data: {
-          storeName: trimmedStoreName,
-          storeEmail: normalizedEmail,
-        },
-      });
-    } else {
-      await prisma.storeSettings.create({
-        data: {
-          id: 'default-store-settings',
-          storeName: trimmedStoreName,
-          storeEmail: normalizedEmail,
-        },
-      });
+    const rawSlugSource = input.storeSlug?.trim() ? input.storeSlug : trimmedStoreName;
+    const slugValidation = validateStoreSlug(rawSlugSource);
+    if (!slugValidation.valid) {
+      throw new StoreError(slugValidation.error || 'Invalid store slug.', 400, 'INVALID_SLUG');
     }
 
     const passwordHash = await bcrypt.hash(input.password, 10);
     const verificationToken = crypto.randomBytes(32).toString('hex');
-    const verificationExpires = new Date(Date.now() + 24 * 60 * 60 * 1000); // 24 hours
+    const trialDays = input.trialDays ?? getDefaultTrialDays();
+    const trialEndsAt = calculateTrialEndsAt(trialDays);
 
-    const user = await prisma.user.create({
-      data: {
-        email: normalizedEmail,
-        passwordHash,
-        name: input.name.trim(),
-        roleId: ownerRole.id,
-        isSuperAdmin: true,
-        emailVerified: true,
-        isActive: true,
-        invitationStatus: 'ACCEPTED',
-      },
-      include: { role: true },
+    const { user, store, membership } = await prisma.$transaction(async (tx) => {
+      // Check if an account with this email already exists
+      const existingUser = await tx.user.findUnique({
+        where: { email: normalizedEmail },
+        include: {
+          storeMembers: {
+            include: { store: { select: { name: true, slug: true } } },
+            take: 1,
+          },
+        },
+      });
+
+      if (existingUser) {
+        const existingStore = existingUser.storeMembers?.[0]?.store;
+        if (existingStore) {
+          throw new StoreError(
+            `This email address is already registered and belongs to store "${existingStore.name}" (${existingStore.slug}). Each account is currently limited to one store.`,
+            409,
+            'USER_ALREADY_HAS_STORE'
+          );
+        }
+        throw new StoreError(
+          'This email address is already registered. Please log in instead.',
+          409,
+          'EMAIL_EXISTS'
+        );
+      }
+
+      // Check slug availability inside transaction
+      const existingSlug = await tx.store.findUnique({
+        where: { slug: slugValidation.slug },
+        select: { id: true },
+      });
+
+      if (existingSlug) {
+        throw new StoreError(
+          `Store URL slug "${slugValidation.slug}" is already taken. Please choose another.`,
+          409,
+          'SLUG_TAKEN'
+        );
+      }
+
+      // Ensure Owner role exists
+      let ownerRole = await tx.role.findFirst({
+        where: { name: { in: ['Owner', 'Super Admin'] } },
+      });
+
+      if (!ownerRole) {
+        ownerRole = await tx.role.create({
+          data: {
+            name: 'Owner',
+            description: 'Permanent unrestricted access to all store operations, finances, settings, staff, and roles (Store Owner).',
+            isSystem: true,
+          },
+        });
+      }
+
+      const createdUser = await tx.user.create({
+        data: {
+          email: normalizedEmail,
+          passwordHash,
+          name: input.name.trim(),
+          roleId: ownerRole.id,
+          isSuperAdmin: false,
+          emailVerified: true,
+          isActive: true,
+          invitationStatus: 'ACCEPTED',
+        },
+        include: { role: true },
+      });
+
+      const defaultPlan = await billingService.getDefaultSignupPlan(tx);
+      const isDefaultFree = defaultPlan?.billingType === 'FREE';
+      const initialTrialEndsAt = defaultPlan
+        ? isDefaultFree
+          ? calculateFreePlanEndsAt(
+              defaultPlan.freeDurationValue,
+              defaultPlan.freeDurationUnit
+            )
+          : calculateTrialEndsAt(defaultPlan.trialDays || trialDays)
+        : trialEndsAt;
+
+      const createdStore = await tx.store.create({
+        data: {
+          name: trimmedStoreName,
+          slug: slugValidation.slug,
+          planId: defaultPlan?.id || null,
+          planTier: isDefaultFree ? 'FREE' : 'TRIAL',
+          subscriptionStatus: 'TRIALING',
+          trialEndsAt: initialTrialEndsAt,
+          hasUsedFreePlan: isDefaultFree,
+          isSuspended: false,
+        },
+      });
+
+      const createdMembership = await tx.storeMember.create({
+        data: {
+          userId: createdUser.id,
+          storeId: createdStore.id,
+          role: 'OWNER',
+        },
+      });
+
+      await tx.storeSettings.create({
+        data: {
+          storeId: createdStore.id,
+          storeName: trimmedStoreName,
+          storeEmail: normalizedEmail,
+        },
+      });
+
+      return {
+        user: createdUser,
+        store: createdStore,
+        membership: createdMembership,
+      };
     });
 
     // Send confirmation email asynchronously
@@ -137,23 +214,47 @@ export const staffAuthService = {
 
     // Audit log
     await auditLogService.log({
+      storeId: store.id,
       userId: user.id,
       userName: user.name,
       action: 'OWNER_REGISTERED',
-      entityType: 'User',
-      entityId: user.id,
-      details: { email: normalizedEmail, storeName: trimmedStoreName, verified: true },
+      entityType: 'Store',
+      entityId: store.id,
+      details: {
+        email: normalizedEmail,
+        storeId: store.id,
+        storeName: store.name,
+        storeSlug: store.slug,
+        subscriptionStatus: store.subscriptionStatus,
+        trialEndsAt: store.trialEndsAt,
+        verified: true,
+      },
     });
 
     return {
       success: true,
-      message: 'Store Owner account created successfully.',
+      message: 'Store Owner account and store created successfully.',
       user: {
         id: user.id,
         name: user.name,
         email: user.email,
         role: user.role.name,
-        isSuperAdmin: true,
+        isSuperAdmin: Boolean(user.isSuperAdmin),
+        storeId: store.id,
+        storeSlug: store.slug,
+        memberRole: membership.role,
+      },
+      store: {
+        id: store.id,
+        name: store.name,
+        slug: store.slug,
+        planTier: store.planTier,
+        subscriptionStatus: store.subscriptionStatus,
+        trialEndsAt: store.trialEndsAt,
+      },
+      membership: {
+        id: membership.id,
+        role: membership.role,
       },
       verificationToken,
     };
@@ -200,7 +301,7 @@ export const staffAuthService = {
       action: 'EMAIL_VERIFIED',
       entityType: 'User',
       entityId: user.id,
-      details: { email: user.email, isSuperAdmin: user.isSuperAdmin },
+      details: { email: user.email, role: user.role.name },
     });
 
     return { success: true, email: user.email, name: user.name };
@@ -215,9 +316,23 @@ export const staffAuthService = {
     // Check if email already in use
     const existing = await prisma.user.findUnique({
       where: { email: normalizedEmail },
+      include: {
+        storeMembers: {
+          include: { store: { select: { name: true, slug: true } } },
+          take: 1,
+        },
+      },
     });
 
     if (existing) {
+      const existingStore = existing.storeMembers?.[0]?.store;
+      if (existingStore) {
+        throw new StoreError(
+          `A user account with email "${normalizedEmail}" already belongs to store "${existingStore.name}". Each user is currently limited to one store.`,
+          409,
+          'USER_ALREADY_HAS_STORE'
+        );
+      }
       throw new Error(`A user account with email "${normalizedEmail}" already exists.`);
     }
 
@@ -240,20 +355,35 @@ export const staffAuthService = {
     // Temporary unusable password until invitation is accepted
     const dummyHash = await bcrypt.hash(crypto.randomBytes(16).toString('hex'), 10);
 
-    const user = await prisma.user.create({
-      data: {
-        email: normalizedEmail,
-        name: input.name.trim(),
-        passwordHash: dummyHash,
-        roleId: role.id,
-        isSuperAdmin: false,
-        isActive: true,
-        emailVerified: false,
-        invitationStatus: 'PENDING',
-        invitationToken,
-        invitationExpires,
-      },
-      include: { role: true },
+    const user = await prisma.$transaction(async (tx) => {
+      const createdUser = await tx.user.create({
+        data: {
+          email: normalizedEmail,
+          name: input.name.trim(),
+          passwordHash: dummyHash,
+          roleId: role.id,
+          isSuperAdmin: false,
+          isActive: true,
+          emailVerified: false,
+          invitationStatus: 'PENDING',
+          invitationToken,
+          invitationExpires,
+        },
+        include: { role: true },
+      });
+
+      if (input.storeId) {
+        await storeService.addMemberToStore(
+          {
+            userId: createdUser.id,
+            storeId: input.storeId,
+            role: 'STAFF',
+          },
+          tx
+        );
+      }
+
+      return createdUser;
     });
 
     const emailResult = await mailService.sendStaffInvitationEmail(
@@ -269,7 +399,7 @@ export const staffAuthService = {
       action: 'STAFF_INVITED',
       entityType: 'User',
       entityId: user.id,
-      details: { staffEmail: normalizedEmail, role: role.name },
+      details: { staffEmail: normalizedEmail, role: role.name, storeId: input.storeId ?? null },
     });
 
     return {
@@ -283,14 +413,25 @@ export const staffAuthService = {
   /**
    * Resend an invitation email.
    */
-  async resendInvitation(userId: string, inviterName?: string) {
-    const user = await prisma.user.findUnique({
-      where: { id: userId },
-      include: { role: true },
+  async resendInvitation(userId: string, inviterName?: string, storeId?: string) {
+    const user = await prisma.user.findFirst({
+      where: {
+        id: userId,
+        ...(storeId ? { storeMembers: { some: { storeId } } } : {}),
+      },
+      include: {
+        role: true,
+        storeMembers: {
+          where: storeId ? { storeId } : undefined,
+          select: { role: true },
+          take: 1,
+        },
+      },
     });
 
     if (!user) throw new Error('Staff member not found.');
-    if (user.isSuperAdmin || user.role.name === 'Owner' || user.role.name === 'Super Admin') {
+    const memberRole = user.storeMembers?.[0]?.role;
+    if (memberRole === 'OWNER' || user.role.name === 'Owner' || user.role.name === 'Super Admin') {
       throw new Error('Cannot invite Store Owner.');
     }
     if (user.invitationStatus === 'ACCEPTED') {
@@ -322,11 +463,24 @@ export const staffAuthService = {
   /**
    * Revoke an invitation.
    */
-  async revokeInvitation(userId: string) {
-    const user = await prisma.user.findUnique({ where: { id: userId } });
+  async revokeInvitation(userId: string, storeId?: string) {
+    const user = await prisma.user.findFirst({
+      where: {
+        id: userId,
+        ...(storeId ? { storeMembers: { some: { storeId } } } : {}),
+      },
+      include: {
+        storeMembers: {
+          where: storeId ? { storeId } : undefined,
+          select: { role: true },
+          take: 1,
+        },
+      },
+    });
     if (!user) throw new Error('Staff member not found.');
     const userRole = user.roleId ? await prisma.role.findUnique({ where: { id: user.roleId } }) : null;
-    if (user.isSuperAdmin || userRole?.name === 'Owner' || userRole?.name === 'Super Admin') {
+    const memberRole = user.storeMembers?.[0]?.role;
+    if (memberRole === 'OWNER' || userRole?.name === 'Owner' || userRole?.name === 'Super Admin') {
       throw new Error('Cannot revoke Store Owner.');
     }
 

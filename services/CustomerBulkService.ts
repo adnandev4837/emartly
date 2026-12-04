@@ -5,6 +5,7 @@ import CustomerService from './CustomerService';
 
 export class CustomerBulkService {
   static async executeBulkAction(
+    storeId: string,
     input: BulkCustomerActionInput,
     actorName: string = 'Admin'
   ): Promise<{
@@ -19,6 +20,15 @@ export class CustomerBulkService {
     }
 
     try {
+      const ownedCustomers = await prisma.customer.findMany({
+        where: { id: { in: customerIds }, storeId },
+        select: { id: true },
+      });
+      const scopedIds = ownedCustomers.map((c) => c.id);
+      if (scopedIds.length === 0) {
+        return { success: false, affectedCount: 0, message: 'No matching customers found in this store' };
+      }
+
       switch (action) {
         case 'ADD_TAGS': {
           const tags: string[] = (payload?.tags || '')
@@ -30,7 +40,7 @@ export class CustomerBulkService {
             return { success: false, affectedCount: 0, message: 'No tags specified' };
           }
 
-          const res = await CustomerTagService.bulkAddTags(customerIds, tags, actorName);
+          const res = await CustomerTagService.bulkAddTags(storeId, scopedIds, tags, actorName);
           return {
             success: true,
             affectedCount: res.affected,
@@ -48,7 +58,7 @@ export class CustomerBulkService {
             return { success: false, affectedCount: 0, message: 'No tags specified' };
           }
 
-          const res = await CustomerTagService.bulkRemoveTags(customerIds, tags, actorName);
+          const res = await CustomerTagService.bulkRemoveTags(storeId, scopedIds, tags, actorName);
           return {
             success: true,
             affectedCount: res.affected,
@@ -58,7 +68,7 @@ export class CustomerBulkService {
 
         case 'SUBSCRIBE_EMAIL': {
           const res = await prisma.customer.updateMany({
-            where: { id: { in: customerIds } },
+            where: { id: { in: scopedIds }, storeId },
             data: {
               emailMarketingConsent: 'SUBSCRIBED',
               emailConsentUpdatedAt: new Date(),
@@ -67,7 +77,7 @@ export class CustomerBulkService {
           });
 
           await prisma.customerMarketingConsent.createMany({
-            data: customerIds.map((id) => ({
+            data: scopedIds.map((id) => ({
               customerId: id,
               channel: 'EMAIL',
               state: 'SUBSCRIBED',
@@ -76,7 +86,7 @@ export class CustomerBulkService {
           });
 
           await prisma.customerActivity.createMany({
-            data: customerIds.map((id) => ({
+            data: scopedIds.map((id) => ({
               customerId: id,
               action: 'MARKETING_CONSENT_CHANGED',
               description: 'Subscribed to email marketing via bulk action',
@@ -93,7 +103,7 @@ export class CustomerBulkService {
 
         case 'UNSUBSCRIBE_EMAIL': {
           const res = await prisma.customer.updateMany({
-            where: { id: { in: customerIds } },
+            where: { id: { in: scopedIds }, storeId },
             data: {
               emailMarketingConsent: 'NOT_SUBSCRIBED',
               emailConsentUpdatedAt: new Date(),
@@ -102,7 +112,7 @@ export class CustomerBulkService {
           });
 
           await prisma.customerMarketingConsent.createMany({
-            data: customerIds.map((id) => ({
+            data: scopedIds.map((id) => ({
               customerId: id,
               channel: 'EMAIL',
               state: 'UNSUBSCRIBED',
@@ -111,7 +121,7 @@ export class CustomerBulkService {
           });
 
           await prisma.customerActivity.createMany({
-            data: customerIds.map((id) => ({
+            data: scopedIds.map((id) => ({
               customerId: id,
               action: 'MARKETING_CONSENT_CHANGED',
               description: 'Unsubscribed from email marketing via bulk action',
@@ -128,12 +138,12 @@ export class CustomerBulkService {
 
         case 'SET_TAX_EXEMPT': {
           const res = await prisma.customer.updateMany({
-            where: { id: { in: customerIds } },
+            where: { id: { in: scopedIds }, storeId },
             data: { taxExempt: true },
           });
 
           await prisma.customerActivity.createMany({
-            data: customerIds.map((id) => ({
+            data: scopedIds.map((id) => ({
               customerId: id,
               action: 'TAX_EXEMPT_CHANGED',
               description: 'Customer set as tax exempt via bulk action',
@@ -150,12 +160,12 @@ export class CustomerBulkService {
 
         case 'REMOVE_TAX_EXEMPT': {
           const res = await prisma.customer.updateMany({
-            where: { id: { in: customerIds } },
+            where: { id: { in: scopedIds }, storeId },
             data: { taxExempt: false },
           });
 
           await prisma.customerActivity.createMany({
-            data: customerIds.map((id) => ({
+            data: scopedIds.map((id) => ({
               customerId: id,
               action: 'TAX_EXEMPT_CHANGED',
               description: 'Customer tax exempt status removed via bulk action',
@@ -173,12 +183,12 @@ export class CustomerBulkService {
         case 'SET_STATE': {
           const newState = payload?.state || 'ENABLED';
           const res = await prisma.customer.updateMany({
-            where: { id: { in: customerIds } },
+            where: { id: { in: scopedIds }, storeId },
             data: { state: newState },
           });
 
           await prisma.customerActivity.createMany({
-            data: customerIds.map((id) => ({
+            data: scopedIds.map((id) => ({
               customerId: id,
               action: 'STATUS_UPDATED',
               description: `Customer account status set to ${newState} via bulk action`,
@@ -195,8 +205,8 @@ export class CustomerBulkService {
 
         case 'ANONYMIZE': {
           let anonymizedCount = 0;
-          for (const id of customerIds) {
-            await CustomerService.anonymize(id, actorName);
+          for (const id of scopedIds) {
+            await CustomerService.anonymize(storeId, id, actorName);
             anonymizedCount++;
           }
           return {
@@ -209,8 +219,8 @@ export class CustomerBulkService {
         case 'DELETE': {
           let deletedCount = 0;
           let anonymizedCount = 0;
-          for (const id of customerIds) {
-            const res = await CustomerService.delete(id, actorName);
+          for (const id of scopedIds) {
+            const res = await CustomerService.delete(storeId, id, actorName);
             if (res.action === 'DELETED') deletedCount++;
             else anonymizedCount++;
           }

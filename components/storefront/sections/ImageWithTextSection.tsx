@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import Link from 'next/link';
+import StorefrontLink from '../StorefrontLink';
 import Image from 'next/image';
 import { ArrowRight } from 'lucide-react';
 
@@ -43,13 +43,13 @@ export default function ImageWithTextSection({ settings }: ImageWithTextProps) {
             </div>
             {settings.buttonText && settings.buttonUrl && (
               <div className="pt-2">
-                <Link
+                <StorefrontLink
                   href={settings.buttonUrl}
                   className="inline-flex items-center gap-2 px-7 py-3 bg-gray-900 text-white rounded-lg text-xs font-semibold uppercase tracking-wider hover:bg-black transition-colors"
                 >
                   {settings.buttonText}
                   <ArrowRight className="w-3.5 h-3.5" />
-                </Link>
+                </StorefrontLink>
               </div>
             )}
           </div>

@@ -1,5 +1,6 @@
 import React from 'react';
 import prisma from '@/lib/database/prisma';
+import { resolveStorefrontStoreId } from '@/lib/stores/storeContext';
 import ProductCard from '../ProductCard';
 
 interface RelatedProductsProps {
@@ -10,17 +11,21 @@ interface RelatedProductsProps {
   };
   cardStyle?: any;
   currentProductId?: string;
+  storeId?: string;
 }
 
 export default async function RelatedProductsSection({
   settings,
   cardStyle,
   currentProductId,
+  storeId: propStoreId,
 }: RelatedProductsProps) {
+  const storeId = propStoreId || (await resolveStorefrontStoreId());
   const take = Number(settings.productsToShow) || 4;
 
   const products = await prisma.product.findMany({
     where: {
+      storeId,
       id: currentProductId ? { not: currentProductId } : undefined,
       status: 'ACTIVE',
     },

@@ -6,7 +6,11 @@ export class ProductBulkUpdateService {
   /**
    * Execute bulk actions on multiple products atomically.
    */
-  static async executeBulkAction(input: BulkProductActionInput, actorName: string = 'Admin'): Promise<{
+  static async executeBulkAction(
+    storeId: string,
+    input: BulkProductActionInput,
+    actorName: string = 'Admin'
+  ): Promise<{
     success: boolean;
     affectedCount: number;
     message: string;
@@ -19,15 +23,24 @@ export class ProductBulkUpdateService {
     }
 
     try {
+      const ownedProducts = await prisma.product.findMany({
+        where: { id: { in: productIds }, storeId },
+        select: { id: true },
+      });
+      const scopedProductIds = ownedProducts.map((p) => p.id);
+      if (scopedProductIds.length === 0) {
+        return { success: false, affectedCount: 0, message: 'No matching products found in this store' };
+      }
+
       switch (action) {
         case 'SET_ACTIVE': {
           const res = await prisma.product.updateMany({
-            where: { id: { in: productIds } },
+            where: { id: { in: scopedProductIds }, storeId },
             data: { status: 'ACTIVE' },
           });
 
           await prisma.productActivity.createMany({
-            data: productIds.map((id) => ({
+            data: scopedProductIds.map((id) => ({
               productId: id,
               action: 'BULK_SET_ACTIVE',
               description: 'Product status changed to Active via bulk action',
@@ -44,12 +57,12 @@ export class ProductBulkUpdateService {
 
         case 'SET_DRAFT': {
           const res = await prisma.product.updateMany({
-            where: { id: { in: productIds } },
+            where: { id: { in: scopedProductIds }, storeId },
             data: { status: 'DRAFT' },
           });
 
           await prisma.productActivity.createMany({
-            data: productIds.map((id) => ({
+            data: scopedProductIds.map((id) => ({
               productId: id,
               action: 'BULK_SET_DRAFT',
               description: 'Product status changed to Draft via bulk action',
@@ -66,12 +79,12 @@ export class ProductBulkUpdateService {
 
         case 'ARCHIVE': {
           const res = await prisma.product.updateMany({
-            where: { id: { in: productIds } },
+            where: { id: { in: scopedProductIds }, storeId },
             data: { status: 'ARCHIVED' },
           });
 
           await prisma.productActivity.createMany({
-            data: productIds.map((id) => ({
+            data: scopedProductIds.map((id) => ({
               productId: id,
               action: 'BULK_ARCHIVED',
               description: 'Product archived via bulk action',
@@ -90,7 +103,8 @@ export class ProductBulkUpdateService {
           // Check if any product has order line items
           const orderedItems = await prisma.orderItem.findMany({
             where: {
-              productId: { in: productIds },
+              productId: { in: scopedProductIds },
+              order: { storeId },
             },
             select: { productId: true },
           });
@@ -98,7 +112,7 @@ export class ProductBulkUpdateService {
           const nonDeletableIds = new Set(
             orderedItems.map((o) => o.productId).filter(Boolean) as string[]
           );
-          const deletableIds = productIds.filter((id) => !nonDeletableIds.has(id));
+          const deletableIds = scopedProductIds.filter((id) => !nonDeletableIds.has(id));
 
           let deletedCount = 0;
           let archivedCount = 0;
@@ -107,7 +121,7 @@ export class ProductBulkUpdateService {
             // Delete products without orders
             if (deletableIds.length > 0) {
               const delRes = await tx.product.deleteMany({
-                where: { id: { in: deletableIds } },
+                where: { id: { in: deletableIds }, storeId },
               });
               deletedCount = delRes.count;
             }
@@ -115,7 +129,7 @@ export class ProductBulkUpdateService {
             // Products with orders cannot be permanently deleted, archive them instead
             if (nonDeletableIds.size > 0) {
               const archRes = await tx.product.updateMany({
-                where: { id: { in: Array.from(nonDeletableIds) } },
+                where: { id: { in: Array.from(nonDeletableIds) }, storeId },
                 data: { status: 'ARCHIVED' },
               });
               archivedCount = archRes.count;
@@ -154,7 +168,7 @@ export class ProductBulkUpdateService {
           }
 
           const products = await prisma.product.findMany({
-            where: { id: { in: productIds } },
+            where: { id: { in: scopedProductIds }, storeId },
             select: { id: true, tags: true },
           });
 
@@ -193,7 +207,7 @@ export class ProductBulkUpdateService {
           }
 
           const products = await prisma.product.findMany({
-            where: { id: { in: productIds } },
+            where: { id: { in: scopedProductIds }, storeId },
             select: { id: true, tags: true },
           });
 
@@ -227,22 +241,31 @@ export class ProductBulkUpdateService {
             return { success: false, affectedCount: 0, message: 'No collections selected' };
           }
 
+          const ownedCols = await prisma.collection.findMany({
+            where: { id: { in: collectionIds }, storeId },
+            select: { id: true },
+          });
+          const validColIds = ownedCols.map((c) => c.id);
+          if (validColIds.length === 0) {
+            return { success: false, affectedCount: 0, message: 'No valid collections selected for this store' };
+          }
+
           let added = 0;
           await prisma.$transaction(async (tx) => {
-            const uncategorized = await ensureUncategorizedCollection(tx);
-            const hasRealCollection = collectionIds.some((cid) => cid !== uncategorized.id);
+            const uncategorized = await ensureUncategorizedCollection(storeId, tx);
+            const hasRealCollection = validColIds.some((cid) => cid !== uncategorized.id);
 
             if (hasRealCollection) {
               await tx.collectionProduct.deleteMany({
                 where: {
-                  productId: { in: productIds },
+                  productId: { in: scopedProductIds },
                   collectionId: uncategorized.id,
                 },
               });
             }
 
-            for (const productId of productIds) {
-              for (const collectionId of collectionIds) {
+            for (const productId of scopedProductIds) {
+              for (const collectionId of validColIds) {
                 const existing = await tx.collectionProduct.findUnique({
                   where: {
                     collectionId_productId: { collectionId, productId },
@@ -260,8 +283,8 @@ export class ProductBulkUpdateService {
 
           return {
             success: true,
-            affectedCount: productIds.length,
-            message: `Assigned ${productIds.length} product(s) to collection(s)`,
+            affectedCount: scopedProductIds.length,
+            message: `Assigned ${scopedProductIds.length} product(s) to collection(s)`,
           };
         }
 
@@ -273,22 +296,24 @@ export class ProductBulkUpdateService {
 
           const del = await prisma.collectionProduct.deleteMany({
             where: {
-              productId: { in: productIds },
+              productId: { in: scopedProductIds },
               collectionId: { in: collectionIds },
+              collection: { storeId },
             },
           });
 
           // Ensure any products now without collections are moved to Uncategorized
           const orphaned = await prisma.product.findMany({
             where: {
-              id: { in: productIds },
+              storeId,
+              id: { in: scopedProductIds },
               collectionProducts: { none: {} },
             },
             select: { id: true },
           });
 
           if (orphaned.length > 0) {
-            const uncategorized = await ensureUncategorizedCollection(prisma);
+            const uncategorized = await ensureUncategorizedCollection(storeId, prisma);
             await prisma.collectionProduct.createMany({
               data: orphaned.map((p) => ({
                 collectionId: uncategorized.id,
@@ -308,7 +333,7 @@ export class ProductBulkUpdateService {
         case 'CHANGE_VENDOR': {
           const newVendor = payload?.vendor?.trim() || null;
           const res = await prisma.product.updateMany({
-            where: { id: { in: productIds } },
+            where: { id: { in: scopedProductIds }, storeId },
             data: { vendor: newVendor },
           });
 
@@ -322,7 +347,7 @@ export class ProductBulkUpdateService {
         case 'CHANGE_PRODUCT_TYPE': {
           const newType = payload?.productType?.trim() || null;
           const res = await prisma.product.updateMany({
-            where: { id: { in: productIds } },
+            where: { id: { in: scopedProductIds }, storeId },
             data: { productType: newType },
           });
 
@@ -335,7 +360,7 @@ export class ProductBulkUpdateService {
 
         case 'PUBLISH_ONLINE_STORE': {
           const res = await prisma.product.updateMany({
-            where: { id: { in: productIds } },
+            where: { id: { in: scopedProductIds }, storeId },
             data: {
               publishedOnlineStore: true,
               publishedAt: new Date(),
@@ -351,7 +376,7 @@ export class ProductBulkUpdateService {
 
         case 'UNPUBLISH_ONLINE_STORE': {
           const res = await prisma.product.updateMany({
-            where: { id: { in: productIds } },
+            where: { id: { in: scopedProductIds }, storeId },
             data: {
               publishedOnlineStore: false,
             },
@@ -374,7 +399,7 @@ export class ProductBulkUpdateService {
           }
 
           const variants = await prisma.productVariant.findMany({
-            where: { productId: { in: productIds } },
+            where: { productId: { in: scopedProductIds }, product: { storeId } },
             select: { id: true, price: true },
           });
 
@@ -415,7 +440,7 @@ export class ProductBulkUpdateService {
           }
 
           const variants = await prisma.productVariant.findMany({
-            where: { productId: { in: productIds } },
+            where: { productId: { in: scopedProductIds }, product: { storeId } },
             select: { id: true, inventoryQuantity: true },
           });
 
@@ -460,7 +485,7 @@ export class ProductBulkUpdateService {
   /**
    * Batch update multiple variants for spreadsheet inline editing.
    */
-  static async updateVariants(items: BulkVariantUpdateItem[]): Promise<{
+  static async updateVariants(storeId: string, items: BulkVariantUpdateItem[]): Promise<{
     success: boolean;
     updatedCount: number;
     errors?: string[];
@@ -472,10 +497,21 @@ export class ProductBulkUpdateService {
     const errors: string[] = [];
     let updatedCount = 0;
 
+    const itemIds = items.map((i) => i.id).filter(Boolean) as string[];
+    const ownedVariants = await prisma.productVariant.findMany({
+      where: { id: { in: itemIds }, product: { storeId } },
+      select: { id: true },
+    });
+    const ownedVariantIds = new Set(ownedVariants.map((v) => v.id));
+
     await prisma.$transaction(async (tx) => {
       for (const item of items) {
         if (!item.id) {
           errors.push('Missing variant ID');
+          continue;
+        }
+        if (!ownedVariantIds.has(item.id)) {
+          errors.push(`Variant "${item.id}" not found in this store`);
           continue;
         }
 

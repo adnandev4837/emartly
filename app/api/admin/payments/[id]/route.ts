@@ -1,15 +1,15 @@
 import { NextResponse } from 'next/server';
 import { paymentService } from '@/services/paymentService';
-import { getAdminSession } from '@/lib/auth/session';
+import { requireStoreAuth } from '@/lib/auth/apiAuth';
 
 export async function PUT(request: Request, props: { params: Promise<{ id: string }> }) {
   const params = await props.params;
   try {
-    const admin = await getAdminSession();
-    if (!admin) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    const auth = await requireStoreAuth();
+    if (auth.errorResponse) return auth.errorResponse;
 
     const body = await request.json();
-    const updated = await paymentService.updateMethod(params.id, body);
+    const updated = await paymentService.updateMethod(auth.storeId, params.id, body);
     return NextResponse.json({ success: true, method: updated });
   } catch (error: any) {
     return NextResponse.json({ error: error.message || 'Failed to update payment method' }, { status: 500 });
@@ -19,10 +19,10 @@ export async function PUT(request: Request, props: { params: Promise<{ id: strin
 export async function DELETE(request: Request, props: { params: Promise<{ id: string }> }) {
   const params = await props.params;
   try {
-    const admin = await getAdminSession();
-    if (!admin) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    const auth = await requireStoreAuth();
+    if (auth.errorResponse) return auth.errorResponse;
 
-    await paymentService.deleteMethod(params.id);
+    await paymentService.deleteMethod(auth.storeId, params.id);
     return NextResponse.json({ success: true });
   } catch (error: any) {
     return NextResponse.json({ error: error.message || 'Failed to delete payment method' }, { status: 500 });

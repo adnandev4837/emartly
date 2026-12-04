@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import Link from 'next/link';
+import StorefrontLink from '../StorefrontLink';
 import { ArrowRight } from 'lucide-react';
 
 interface CollectionListProps {
@@ -53,7 +53,7 @@ export default function CollectionListSection({ settings = {}, blocks }: Collect
           const handle = item.collectionHandle || item.handle || bs.collectionHandle || bs.handle || 'all';
 
           return (
-            <Link
+            <StorefrontLink
               key={item.id || idx}
               href={`/collections/${handle}`}
               className="group relative h-80 rounded-xl overflow-hidden bg-gray-100 flex items-end p-6 shadow-xs hover:shadow-xl transition-all duration-300"
@@ -74,7 +74,7 @@ export default function CollectionListSection({ settings = {}, blocks }: Collect
                   </span>
                 </div>
               </div>
-            </Link>
+            </StorefrontLink>
           );
         })}
       </div>

@@ -3,6 +3,7 @@ import { notFound, redirect } from 'next/navigation';
 import Link from 'next/link';
 import Image from 'next/image';
 import { getAdminSession } from '@/lib/auth/session';
+import { resolveAdminStoreId } from '@/lib/stores/storeContext';
 import { orderService } from '@/services/orderService';
 import { formatPrice, formatDate } from '@/lib/utilities';
 import StatusBadge from '@/components/admin/StatusBadge';
@@ -34,8 +35,9 @@ export default async function AdminOrderDetailPage(
   const params = await props.params;
   const admin = await getAdminSession();
   if (!admin) redirect('/admin/login');
+  const storeId = await resolveAdminStoreId(admin);
 
-  const order = await orderService.getById(params.id);
+  const order = await orderService.getById(storeId, params.id);
   if (!order) notFound();
 
   let shippingAddress: any = {};

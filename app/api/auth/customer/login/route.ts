@@ -3,17 +3,28 @@ import prisma from '@/lib/database/prisma';
 import bcrypt from 'bcryptjs';
 import { signToken } from '@/lib/auth/jwt';
 import { CUSTOMER_COOKIE_NAME } from '@/lib/auth/session';
+import { resolveStorefrontStoreId } from '@/lib/stores/storeContext';
 
 export async function POST(request: Request) {
   try {
-    const { email, password } = await request.json();
+    const { email, password, storeId: bodyStoreId, storeSlug } = await request.json();
 
     if (!email || !password) {
       return NextResponse.json({ error: 'Email and password are required' }, { status: 400 });
     }
 
+    const storeId = await resolveStorefrontStoreId({
+      storeId: bodyStoreId,
+      storeSlug,
+    });
+
     const customer = await prisma.customer.findUnique({
-      where: { email: email.toLowerCase().trim() },
+      where: {
+        storeId_email: {
+          storeId,
+          email: email.toLowerCase().trim(),
+        },
+      },
     });
 
     if (!customer || !customer.passwordHash) {
@@ -28,6 +39,7 @@ export async function POST(request: Request) {
     const token = await signToken({
       userId: customer.id,
       email: customer.email,
+      storeId: customer.storeId,
       type: 'customer',
     });
 

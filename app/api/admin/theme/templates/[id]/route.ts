@@ -1,17 +1,15 @@
 import { NextResponse } from 'next/server';
 import { themeService } from '@/services/themeService';
-import { getAdminSession } from '@/lib/auth/session';
+import { requireStoreAuth } from '@/lib/auth/apiAuth';
 
 export async function POST(request: Request, props: { params: Promise<{ id: string }> }) {
   const params = await props.params;
   try {
-    const admin = await getAdminSession();
-    if (!admin) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
+    const auth = await requireStoreAuth();
+    if (auth.errorResponse) return auth.errorResponse;
 
     const { newName } = await request.json();
-    const duplicated = await themeService.duplicateTemplate(params.id, newName);
+    const duplicated = await themeService.duplicateTemplate(auth.storeId, params.id, newName);
 
     return NextResponse.json({ success: true, template: duplicated });
   } catch (error: any) {
@@ -22,12 +20,10 @@ export async function POST(request: Request, props: { params: Promise<{ id: stri
 export async function DELETE(request: Request, props: { params: Promise<{ id: string }> }) {
   const params = await props.params;
   try {
-    const admin = await getAdminSession();
-    if (!admin) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
+    const auth = await requireStoreAuth();
+    if (auth.errorResponse) return auth.errorResponse;
 
-    await themeService.deleteTemplate(params.id);
+    await themeService.deleteTemplate(auth.storeId, params.id);
     return NextResponse.json({ success: true });
   } catch (error: any) {
     return NextResponse.json({ error: error.message || 'Failed to delete template' }, { status: 500 });

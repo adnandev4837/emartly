@@ -17,7 +17,23 @@ export async function POST(request: Request) {
 
     const user = await prisma.user.findUnique({
       where: { email: normalizedEmail },
-      include: { role: true },
+      include: {
+        role: true,
+        storeMembers: {
+          include: {
+            store: {
+              select: {
+                id: true,
+                slug: true,
+                name: true,
+                isSuspended: true,
+              },
+            },
+          },
+          orderBy: { createdAt: 'asc' },
+          take: 1,
+        },
+      },
     });
 
     if (!user) {
@@ -29,10 +45,11 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Invalid email or password' }, { status: 401 });
     }
 
+    const membership = user.storeMembers?.[0] ?? null;
     const isOwner = Boolean(
-      user.isSuperAdmin ||
       user.role?.name === 'Owner' ||
-      user.role?.name === 'Super Admin'
+      user.role?.name === 'Super Admin' ||
+      membership?.role === 'OWNER'
     );
 
     if (!user.isActive) {
@@ -99,7 +116,10 @@ export async function POST(request: Request) {
       userId: user.id,
       email: user.email,
       role: user.role.name,
-      isSuperAdmin: Boolean(user.isSuperAdmin || user.role.name === 'Owner' || user.role.name === 'Super Admin'),
+      isSuperAdmin: Boolean(user.isSuperAdmin),
+      storeId: membership?.storeId ?? null,
+      storeSlug: membership?.store?.slug ?? null,
+      memberRole: membership?.role ?? null,
       type: 'admin',
     });
 
@@ -110,7 +130,10 @@ export async function POST(request: Request) {
         name: user.name,
         email: user.email,
         role: user.role.name,
-        isSuperAdmin: Boolean(user.isSuperAdmin || user.role.name === 'Owner' || user.role.name === 'Super Admin'),
+        isSuperAdmin: Boolean(user.isSuperAdmin),
+        storeId: membership?.storeId ?? null,
+        storeSlug: membership?.store?.slug ?? null,
+        memberRole: membership?.role ?? null,
       },
     });
 

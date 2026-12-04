@@ -1,20 +1,18 @@
 import { NextResponse } from 'next/server';
 import { themeService } from '@/services/themeService';
 import { SECTION_REGISTRY } from '@/services/themeRegistry';
-import { getAdminSession } from '@/lib/auth/session';
+import { requireStoreAuth } from '@/lib/auth/apiAuth';
 
 export async function GET(request: Request) {
   try {
-    const admin = await getAdminSession();
-    if (!admin) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
+    const auth = await requireStoreAuth();
+    if (auth.errorResponse) return auth.errorResponse;
 
     const { searchParams } = new URL(request.url);
     const templateHandle = searchParams.get('template') || 'index';
     const themeId = searchParams.get('themeId') || undefined;
 
-    const fullData = await themeService.getFullThemeData(templateHandle, themeId);
+    const fullData = await themeService.getFullThemeData(auth.storeId, templateHandle, themeId);
     return NextResponse.json({
       ...fullData,
       registry: SECTION_REGISTRY,
@@ -26,18 +24,16 @@ export async function GET(request: Request) {
 
 export async function PUT(request: Request) {
   try {
-    const admin = await getAdminSession();
-    if (!admin) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
+    const auth = await requireStoreAuth();
+    if (auth.errorResponse) return auth.errorResponse;
 
     const { themeId, settings } = await request.json();
     if (!themeId || !settings) {
       return NextResponse.json({ error: 'themeId and settings are required' }, { status: 400 });
     }
 
-    await themeService.updateSettings(themeId, settings);
-    const updatedTheme = await themeService.getFullThemeData();
+    await themeService.updateSettings(auth.storeId, themeId, settings);
+    const updatedTheme = await themeService.getFullThemeData(auth.storeId, 'index', themeId);
 
     return NextResponse.json({
       success: true,

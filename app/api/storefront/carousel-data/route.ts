@@ -1,7 +1,8 @@
 import { NextResponse } from 'next/server';
 import prisma from '@/lib/database/prisma';
+import { resolveStorefrontStoreId } from '@/lib/stores/storeContext';
 
-export const revalidate = 60; // Cache for 60 seconds
+export const dynamic = 'force-dynamic';
 
 export async function GET(request: Request) {
   try {
@@ -9,10 +10,14 @@ export async function GET(request: Request) {
     const sourceType = searchParams.get('sourceType') || 'products';
     const collectionHandle = searchParams.get('collectionHandle') || 'all';
     const limit = Math.min(24, Math.max(1, parseInt(searchParams.get('limit') || '8', 10)));
+    const storeId = await resolveStorefrontStoreId({
+      storeId: searchParams.get('storeId'),
+      storeSlug: searchParams.get('storeSlug'),
+    });
 
     if (sourceType === 'collections') {
       const collections = await prisma.collection.findMany({
-        where: { status: 'ACTIVE' },
+        where: { storeId, status: 'ACTIVE' },
         take: limit,
         orderBy: { updatedAt: 'desc' },
         include: {
@@ -44,7 +49,12 @@ export async function GET(request: Request) {
 
     if (collectionHandle && collectionHandle !== 'all') {
       const collection = await prisma.collection.findUnique({
-        where: { handle: collectionHandle },
+        where: {
+          storeId_handle: {
+            storeId,
+            handle: collectionHandle,
+          },
+        },
         include: {
           products: {
             take: limit,
@@ -68,10 +78,10 @@ export async function GET(request: Request) {
       products = collection?.products.map((cp) => cp.product) || [];
     }
 
-    // Fallback to all active products if collection not found or 'all' requested
+    // Fallback to all active products in this store if collection not found or 'all' requested
     if (products.length === 0) {
       products = await prisma.product.findMany({
-        where: { status: 'ACTIVE' },
+        where: { storeId, status: 'ACTIVE' },
         take: limit,
         orderBy: { createdAt: 'desc' },
         include: {

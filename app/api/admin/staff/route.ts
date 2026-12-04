@@ -1,48 +1,51 @@
 import { NextResponse } from 'next/server';
 import prisma from '@/lib/database/prisma';
-import { getAdminSession } from '@/lib/auth/session';
-import { checkUserHasPermission } from '@/lib/auth/permissions';
+import { requireStoreAuth } from '@/lib/auth/apiAuth';
 import { staffAuthService } from '@/services/staffAuthService';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET() {
   try {
-    const admin = await getAdminSession();
-    if (!admin) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
-
-    if (!checkUserHasPermission(admin, 'staff:view')) {
-      return NextResponse.json({ error: 'Forbidden: Insufficient permissions' }, { status: 403 });
-    }
+    const { storeId, errorResponse } = await requireStoreAuth('staff:view');
+    if (errorResponse) return errorResponse;
 
     const staffUsers = await prisma.user.findMany({
+      where: { storeMembers: { some: { storeId } } },
       include: {
         role: {
           select: { id: true, name: true, description: true, isSystem: true },
         },
+        storeMembers: {
+          where: { storeId },
+          select: { role: true },
+          take: 1,
+        },
       },
-      orderBy: [
-        { isSuperAdmin: 'desc' },
-        { createdAt: 'desc' },
-      ],
+      orderBy: [{ createdAt: 'asc' }],
     });
 
-    const safeUsers = staffUsers.map((u) => ({
-      id: u.id,
-      name: u.name,
-      email: u.email,
-      role: u.role,
-      roleId: u.roleId,
-      avatar: u.avatar,
-      isActive: u.isActive,
-      isSuperAdmin: Boolean(u.isSuperAdmin || u.role.name === 'Owner' || u.role.name === 'Super Admin'),
-      emailVerified: u.emailVerified,
-      invitationStatus: u.invitationStatus,
-      lastLoginAt: u.lastLoginAt,
-      createdAt: u.createdAt,
-    }));
+    const safeUsers = staffUsers.map((u) => {
+      const memberRole = u.storeMembers?.[0]?.role || 'STAFF';
+      const isStoreOwner = Boolean(
+        memberRole === 'OWNER' || u.role.name === 'Owner' || u.role.name === 'Super Admin'
+      );
+      return {
+        id: u.id,
+        name: u.name,
+        email: u.email,
+        role: u.role,
+        roleId: u.roleId,
+        memberRole,
+        avatar: u.avatar,
+        isActive: u.isActive,
+        isStoreOwner,
+        emailVerified: u.emailVerified,
+        invitationStatus: u.invitationStatus,
+        lastLoginAt: u.lastLoginAt,
+        createdAt: u.createdAt,
+      };
+    });
 
     return NextResponse.json({ success: true, staff: safeUsers });
   } catch (error: any) {
@@ -55,14 +58,8 @@ export async function GET() {
 
 export async function POST(request: Request) {
   try {
-    const admin = await getAdminSession();
-    if (!admin) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
-
-    if (!checkUserHasPermission(admin, 'staff:create')) {
-      return NextResponse.json({ error: 'Forbidden: Insufficient permissions' }, { status: 403 });
-    }
+    const { admin, storeId, errorResponse } = await requireStoreAuth('staff:create');
+    if (errorResponse) return errorResponse;
 
     const body = await request.json();
     const { name, email, roleId } = body;
@@ -78,6 +75,7 @@ export async function POST(request: Request) {
       name,
       email,
       roleId,
+      storeId,
       inviterId: admin.id,
       inviterName: admin.name,
     });

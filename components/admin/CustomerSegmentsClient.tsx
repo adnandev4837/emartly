@@ -28,6 +28,7 @@ import {
   Filter,
 } from 'lucide-react';
 import { CustomerSegmentRule, CustomerSegmentCondition } from '@/types/customer';
+import { useAdminHref } from '@/components/admin/AdminRouteContext';
 
 interface CustomerSegmentsClientProps {
   initialSegments: any[];
@@ -37,6 +38,7 @@ export default function CustomerSegmentsClient({
   initialSegments,
 }: CustomerSegmentsClientProps) {
   const router = useRouter();
+  const buildAdminHref = useAdminHref();
   const [segments, setSegments] = useState<any[]>(initialSegments);
   const [searchTerm, setSearchTerm] = useState('');
 
@@ -298,7 +300,7 @@ export default function CustomerSegmentsClient({
                     </button>
 
                     <Link
-                      href={`/admin/customers?tag=${seg.name}`}
+                      href={buildAdminHref(`/admin/customers?tag=${seg.name}`)}
                       className="inline-flex items-center gap-1 font-semibold text-emerald-700 hover:underline"
                     >
                       <span>View</span>

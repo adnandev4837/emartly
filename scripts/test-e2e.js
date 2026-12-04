@@ -5,10 +5,14 @@ async function runTests() {
   console.log('🧪 Starting End-to-End Automated Platform Tests...\n');
 
   try {
+    const store = await prisma.store.findFirst({ orderBy: { createdAt: 'asc' } });
+    if (!store) throw new Error('No store found');
+    const storeId = store.id;
+
     // Test 1: Verify Theme & Dynamic Sections
     console.log('1️⃣ Testing Theme and Dynamic Sections...');
     const theme = await prisma.theme.findFirst({
-      where: { isCurrent: true },
+      where: { storeId, isCurrent: true },
       include: { sections: true, settings: true },
     });
     if (!theme) throw new Error('No active theme found');
@@ -18,6 +22,7 @@ async function runTests() {
     // Test 2: Verify Catalog & Variants
     console.log('\n2️⃣ Testing Products and Inventory...');
     const products = await prisma.product.findMany({
+      where: { storeId },
       include: { variants: true, images: true },
     });
     console.log(`   ✓ Catalog contains ${products.length} products.`);
@@ -31,7 +36,7 @@ async function runTests() {
     console.log('\n3️⃣ Testing Cart Pipeline & Server-side Validation...');
     const testToken = `test_cart_${Date.now()}`;
     const cart = await prisma.cart.create({
-      data: { token: testToken },
+      data: { storeId, token: testToken },
     });
 
     const cartItem = await prisma.cartItem.create({
@@ -46,7 +51,7 @@ async function runTests() {
 
     // Verify discount code
     const discountCode = 'WELCOME10';
-    const discount = await prisma.discount.findUnique({ where: { code: discountCode } });
+    const discount = await prisma.discount.findUnique({ where: { storeId_code: { storeId, code: discountCode } } });
     if (!discount || !discount.isActive) throw new Error('Discount WELCOME10 not found');
     const subtotal = initialVariant.price * 2;
     const discountAmt = (subtotal * discount.value) / 100;
@@ -54,12 +59,13 @@ async function runTests() {
 
     // Test 4: Transactional Checkout Order Creation
     console.log('\n4️⃣ Testing Transactional Checkout & Inventory Decrement...');
-    const orderCount = await prisma.order.count();
+    const orderCount = await prisma.order.count({ where: { storeId } });
     const newOrderNumber = `#${1001 + orderCount}`;
 
     const newOrder = await prisma.$transaction(async (tx) => {
       const order = await tx.order.create({
         data: {
+          storeId,
           orderNumber: newOrderNumber,
           guestEmail: 'test.shopper@example.com',
           status: 'CONFIRMED',

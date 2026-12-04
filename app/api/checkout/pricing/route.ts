@@ -1,10 +1,11 @@
 import { NextResponse } from 'next/server';
 import prisma from '@/lib/database/prisma';
-import { cartService } from '@/services/cartService';
 import { CheckoutPricingService } from '@/services/CheckoutPricingService';
 import { shippingService } from '@/services/shippingService';
 import { getCustomerSession } from '@/lib/auth/session';
 import { cookies } from 'next/headers';
+import { resolveStorefrontStoreId } from '@/lib/stores/storeContext';
+import { getStoreAccessForStoreId } from '@/lib/stores/storeAccess';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -22,10 +23,19 @@ export async function POST(request: Request) {
     }
 
     const customer = await getCustomerSession();
+    const storeId = await resolveStorefrontStoreId({
+      storeId: customer?.storeId || body.storeId,
+      storeSlug: body.storeSlug,
+    });
 
-    // 1. Fetch raw cart
-    const cart = await prisma.cart.findUnique({
-      where: { token },
+    const { access } = await getStoreAccessForStoreId(storeId);
+    if (!access.allowed) {
+      return NextResponse.json({ error: access.message, code: access.reason }, { status: 403 });
+    }
+
+    // 1. Fetch raw cart scoped to store
+    const cart = await prisma.cart.findFirst({
+      where: { token, storeId },
       include: {
         items: {
           include: {
@@ -42,14 +52,14 @@ export async function POST(request: Request) {
     }
 
     // 2. Enrich items
-    const enrichedItems = await CheckoutPricingService.enrichLineItems(cart.items);
+    const enrichedItems = await CheckoutPricingService.enrichLineItems(cart.items, storeId);
     const subtotal = enrichedItems.reduce((sum, item) => sum + item.lineTotal, 0);
 
     const countryCode = (body.countryCode || body.shippingAddress?.countryCode || 'PK').toUpperCase();
 
     // 3. Resolve shipping methods dynamically for selected country & subtotal
     let shippingMethodContext: any = undefined;
-    const eligibleMethods = await shippingService.getEligibleShippingMethods({
+    const eligibleMethods = await shippingService.getEligibleShippingMethods(storeId, {
       countryCode,
       subtotal,
     });
@@ -102,8 +112,8 @@ export async function POST(request: Request) {
     // 4. Resolve payment method
     let paymentMethodContext: any = undefined;
     if (body.paymentMethodId) {
-      const pm = await prisma.paymentMethodConfig.findUnique({
-        where: { id: body.paymentMethodId },
+      const pm = await prisma.paymentMethodConfig.findFirst({
+        where: { id: body.paymentMethodId, storeId },
       });
       if (pm) {
         paymentMethodContext = {
@@ -127,7 +137,8 @@ export async function POST(request: Request) {
     const activeDiscountCode = body.discountCode !== undefined ? body.discountCode : cart.discountCode;
 
     // 5. Construct pricing context
-    const pricing = await CheckoutPricingService.calculatePricing({
+    const pricing = await CheckoutPricingService.calculatePricing(storeId, {
+      storeId,
       items: enrichedItems,
       subtotal,
       currency: 'USD',

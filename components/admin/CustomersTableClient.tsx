@@ -29,6 +29,7 @@ import {
   AdminPortal,
   useAdminToast,
 } from '@/components/admin/ui';
+import { useAdminHref } from '@/components/admin/AdminRouteContext';
 
 interface CustomersTableClientProps {
   initialCustomers: any[];
@@ -47,6 +48,7 @@ export default function CustomersTableClient({
   limit,
 }: CustomersTableClientProps) {
   const router = useRouter();
+  const buildAdminHref = useAdminHref();
   const searchParams = useSearchParams();
 
   const [customers, setCustomers] = useState<any[]>(initialCustomers);
@@ -144,12 +146,12 @@ export default function CustomersTableClient({
       params.delete(key);
     }
     params.set('page', '1');
-    router.push(`/admin/customers?${params.toString()}`);
+    router.push(buildAdminHref(`/admin/customers?${params.toString()}`));
   };
 
   const clearAllFilters = () => {
     setSearchValue('');
-    router.push('/admin/customers');
+    router.push(buildAdminHref('/admin/customers'));
   };
 
   const handleSearchSubmit = (e: React.FormEvent) => {
@@ -539,7 +541,7 @@ export default function CustomersTableClient({
               icon={<Users className="w-6 h-6 text-[#8c9196]" />}
               primaryAction={
                 <Link
-                  href="/admin/customers/new"
+                  href={buildAdminHref('/admin/customers/new')}
                   className="inline-flex items-center gap-1.5 px-4 py-2 bg-[var(--brand-primary,#1a1a1a)] hover:opacity-90 text-white rounded-xl text-xs font-semibold shadow-xs transition-all"
                 >
                   <Plus className="w-3.5 h-3.5" />
@@ -560,7 +562,7 @@ export default function CustomersTableClient({
                   key={c.id}
                   onClick={() => {
                     setNavigatingId(c.id);
-                    router.push(`/admin/customers/${c.id}`);
+                    router.push(buildAdminHref(`/admin/customers/${c.id}`));
                   }}
                   className={`group px-5 py-1.5 flex items-center justify-between gap-4 transition-all cursor-pointer ${totalPages <= 1 ? 'last:rounded-b-2xl ' : ''}${
                     isSelected ? 'bg-[#f4f6f8]' : 'hover:bg-[#fafafa]'

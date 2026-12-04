@@ -1,14 +1,15 @@
 import { NextResponse } from 'next/server';
 import { CustomerService } from '@/services/CustomerService';
-import { getAdminSession } from '@/lib/auth/session';
+import { requireStoreAuth } from '@/lib/auth/apiAuth';
 import { CustomerFilterParams } from '@/types/customer';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(request: Request) {
   try {
-    const admin = await getAdminSession();
-    if (!admin) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    const auth = await requireStoreAuth();
+    if (auth.errorResponse) return auth.errorResponse;
+    const { storeId } = auth;
 
     const { searchParams } = new URL(request.url);
 
@@ -34,7 +35,7 @@ export async function GET(request: Request) {
     if (searchParams.has('spentMax')) filterParams.spentMax = parseFloat(searchParams.get('spentMax')!);
     if (searchParams.has('taxExempt')) filterParams.taxExempt = searchParams.get('taxExempt') === 'true';
 
-    const result = await CustomerService.getAll(filterParams);
+    const result = await CustomerService.getAll(storeId, filterParams);
     return NextResponse.json(result);
   } catch (error: any) {
     return NextResponse.json({ error: error.message || 'Failed to fetch customers' }, { status: 500 });
@@ -43,8 +44,9 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const admin = await getAdminSession();
-    if (!admin) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    const auth = await requireStoreAuth();
+    if (auth.errorResponse) return auth.errorResponse;
+    const { admin, storeId } = auth;
 
     const body = await request.json();
     if (!body.email || !body.email.trim()) {
@@ -55,7 +57,7 @@ export async function POST(request: Request) {
     }
 
     const actorName = admin.name || admin.email || 'Admin';
-    const customer = await CustomerService.create(body, actorName);
+    const customer = await CustomerService.create(storeId, body, actorName);
 
     return NextResponse.json({ success: true, customer });
   } catch (error: any) {

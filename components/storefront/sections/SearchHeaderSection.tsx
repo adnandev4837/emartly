@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Search } from 'lucide-react';
+import { useStorefrontHref } from '../StorefrontRouteContext';
 
 interface SearchHeaderProps {
   settings: {
@@ -15,12 +16,13 @@ interface SearchHeaderProps {
 
 export default function SearchHeaderSection({ settings, query = '' }: SearchHeaderProps) {
   const router = useRouter();
+  const buildHref = useStorefrontHref();
   const [searchTerm, setSearchTerm] = useState(query);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (searchTerm.trim()) {
-      router.push(`/search?q=${encodeURIComponent(searchTerm.trim())}`);
+      router.push(buildHref(`/search?q=${encodeURIComponent(searchTerm.trim())}`));
     }
   };
 
@@ -53,7 +55,7 @@ export default function SearchHeaderSection({ settings, query = '' }: SearchHead
                 type="button"
                 onClick={() => {
                   setSearchTerm(tag);
-                  router.push(`/search?q=${encodeURIComponent(tag)}`);
+                  router.push(buildHref(`/search?q=${encodeURIComponent(tag)}`));
                 }}
                 className="text-[11px] text-gray-600 hover:text-black bg-white border border-gray-200 px-2.5 py-1 rounded-full transition-colors"
               >

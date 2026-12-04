@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useRef } from 'react';
-import Link from 'next/link';
+import StorefrontLink from '../StorefrontLink';
 import { ArrowRight } from 'lucide-react';
 
 interface ColumnBlockData {
@@ -350,7 +350,7 @@ export default function MulticolumnSection({ settings = {}, blocks }: Multicolum
                   {/* Call to Action Button */}
                   {colBtnText && (
                     <div className="mt-auto pt-3">
-                      <Link
+                      <StorefrontLink
                         href={colBtnUrl}
                         className={`inline-flex items-center gap-1.5 text-xs font-semibold tracking-wide transition-all ${
                           colBtnStyle === 'link'
@@ -368,7 +368,7 @@ export default function MulticolumnSection({ settings = {}, blocks }: Multicolum
                       >
                         <span>{colBtnText}</span>
                         <ArrowRight className="w-3.5 h-3.5" />
-                      </Link>
+                      </StorefrontLink>
                     </div>
                   )}
                 </div>

@@ -13,12 +13,12 @@ export const productService = {
   /**
    * Query products with comprehensive filters, sorting, price-range calculation, and pagination.
    */
-  async getAll(params?: ProductFilterParams) {
+  async getAll(storeId: string, params?: ProductFilterParams) {
     const page = Math.max(1, Number(params?.page) || 1);
     const limit = Math.max(1, Math.min(250, Number(params?.limit) || 50));
     const skip = (page - 1) * limit;
 
-    const where: any = {};
+    const where: any = { storeId };
 
     // 1. Status Filter
     if (params?.status && params.status !== 'ALL') {
@@ -140,9 +140,9 @@ export const productService = {
   /**
    * Get product by ID with full details for editing.
    */
-  async getById(id: string) {
-    const product = await prisma.product.findUnique({
-      where: { id },
+  async getById(storeId: string, id: string) {
+    const product = await prisma.product.findFirst({
+      where: { id, storeId },
       include: {
         variants: {
           orderBy: { position: 'asc' },
@@ -188,9 +188,14 @@ export const productService = {
   /**
    * Get product by unique handle for storefront rendering.
    */
-  async getByHandle(handle: string): Promise<any> {
+  async getByHandle(storeId: string, handle: string): Promise<any> {
     const product = await prisma.product.findUnique({
-      where: { handle },
+      where: {
+        storeId_handle: {
+          storeId,
+          handle,
+        },
+      },
       include: {
         variants: {
           where: { status: 'ACTIVE' },
@@ -210,12 +215,15 @@ export const productService = {
 
     // Check redirect table if product not found
     if (!product) {
-      const redirect = await prisma.productRedirect.findUnique({
-        where: { oldHandle: handle },
+      const redirect = await prisma.productRedirect.findFirst({
+        where: {
+          oldHandle: handle,
+          product: { storeId },
+        },
         include: { product: true },
       });
       if (redirect && redirect.product) {
-        return this.getByHandle(redirect.newHandle);
+        return this.getByHandle(storeId, redirect.newHandle);
       }
       return null;
     }
@@ -226,11 +234,15 @@ export const productService = {
   /**
    * Create a new product with options, variants, media, collections, and audit trail inside a transaction.
    */
-  async create(data: ProductCreateInput, actorName?: string) {
+  async create(storeId: string, data: ProductCreateInput, actorName?: string) {
     const baseHandle = data.handle ? slugify(data.handle) : slugify(data.title);
     let uniqueHandle = baseHandle;
     let count = 1;
-    while (await prisma.product.findUnique({ where: { handle: uniqueHandle } })) {
+    while (
+      await prisma.product.findUnique({
+        where: { storeId_handle: { storeId, handle: uniqueHandle } },
+      })
+    ) {
       uniqueHandle = `${baseHandle}-${count++}`;
     }
 
@@ -299,6 +311,7 @@ export const productService = {
       // 3. Create Product Record
       const product = await tx.product.create({
         data: {
+          storeId,
           title: data.title,
           handle: uniqueHandle,
           description: data.description || null,
@@ -413,9 +426,17 @@ export const productService = {
       }
 
       // 7. Associate Collections (fallback to Uncategorized when none selected)
-      const uncategorized = await ensureUncategorizedCollection(tx);
-      const nonUncatIds = (data.collectionIds || []).filter((cid) => cid !== uncategorized.id);
-      const finalCollectionIds = nonUncatIds.length > 0 ? nonUncatIds : [uncategorized.id];
+      const uncategorized = await ensureUncategorizedCollection(storeId, tx);
+      const requestedCollectionIds = (data.collectionIds || []).filter((cid) => cid !== uncategorized.id);
+      let validCollectionIds: string[] = [];
+      if (requestedCollectionIds.length > 0) {
+        const ownedCols = await tx.collection.findMany({
+          where: { id: { in: requestedCollectionIds }, storeId },
+          select: { id: true },
+        });
+        validCollectionIds = ownedCols.map((c) => c.id);
+      }
+      const finalCollectionIds = validCollectionIds.length > 0 ? validCollectionIds : [uncategorized.id];
 
       await tx.collectionProduct.createMany({
         data: finalCollectionIds.map((colId, idx) => ({
@@ -464,14 +485,14 @@ export const productService = {
       return product.id;
     }, { maxWait: 10000, timeout: 30000 });
 
-    return await this.getById(createdId);
+    return await this.getById(storeId, createdId);
   },
 
   /**
    * Update an existing product with variant diffing, options preservation, media sync, and SEO redirects.
    */
-  async update(id: string, data: ProductUpdateInput, actorName?: string) {
-    const existing = await this.getById(id);
+  async update(storeId: string, id: string, data: ProductUpdateInput, actorName?: string) {
+    const existing = await this.getById(storeId, id);
     if (!existing) {
       throw new Error(`Product with ID "${id}" not found.`);
     }
@@ -481,17 +502,22 @@ export const productService = {
       let newHandle = existing.handle;
       if (data.handle && data.handle !== existing.handle) {
         newHandle = slugify(data.handle);
-        // Verify unique
+        // Verify unique within store
         const handleInUse = await tx.product.findFirst({
-          where: { handle: newHandle, id: { not: id } },
+          where: { storeId, handle: newHandle, id: { not: id } },
         });
         if (handleInUse) {
           throw new Error(`Handle "${newHandle}" is already in use by another product.`);
         }
 
-        // Upsert redirect
+        // Upsert redirect scoped by productId + oldHandle
         await tx.productRedirect.upsert({
-          where: { oldHandle: existing.handle },
+          where: {
+            productId_oldHandle: {
+              productId: id,
+              oldHandle: existing.handle,
+            },
+          },
           update: { newHandle },
           create: {
             productId: id,
@@ -753,9 +779,17 @@ export const productService = {
 
       // 5. Update Collections if provided (fallback to Uncategorized when empty)
       if (data.collectionIds !== undefined) {
-        const uncategorized = await ensureUncategorizedCollection(tx);
+        const uncategorized = await ensureUncategorizedCollection(storeId, tx);
         const nonUncatIds = data.collectionIds.filter((cid) => cid !== uncategorized.id);
-        const finalCollectionIds = nonUncatIds.length > 0 ? nonUncatIds : [uncategorized.id];
+        let validIds: string[] = [];
+        if (nonUncatIds.length > 0) {
+          const ownedCols = await tx.collection.findMany({
+            where: { id: { in: nonUncatIds }, storeId },
+            select: { id: true },
+          });
+          validIds = ownedCols.map((c) => c.id);
+        }
+        const finalCollectionIds = validIds.length > 0 ? validIds : [uncategorized.id];
 
         await tx.collectionProduct.deleteMany({ where: { productId: id } });
         await tx.collectionProduct.createMany({
@@ -824,9 +858,9 @@ export const productService = {
   /**
    * Delete product or archive if referenced in order history.
    */
-  async delete(id: string, actorName?: string) {
-    const existing = await prisma.product.findUnique({
-      where: { id },
+  async delete(storeId: string, id: string, actorName?: string) {
+    const existing = await prisma.product.findFirst({
+      where: { id, storeId },
       include: {
         variants: {
           include: {
@@ -871,14 +905,15 @@ export const productService = {
   /**
    * Duplicate product with variants and options.
    */
-  async duplicate(id: string, newTitle?: string, actorName?: string) {
-    const original = await this.getById(id);
+  async duplicate(storeId: string, id: string, newTitle?: string, actorName?: string) {
+    const original = await this.getById(storeId, id);
     if (!original) throw new Error('Original product not found.');
 
     const title = newTitle || `${original.title} (Copy)`;
     const handle = `${slugify(title)}-${Date.now().toString().slice(-4)}`;
 
     return this.create(
+      storeId,
       {
         title,
         handle,

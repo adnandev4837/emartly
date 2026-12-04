@@ -1,15 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getAdminSession } from '@/lib/auth/session';
+import { requireStoreAuth } from '@/lib/auth/apiAuth';
 import prisma from '@/lib/database/prisma';
 import { APP_CATALOG, getAppBySlug } from '@/apps/registry';
 
 export async function GET() {
-  const admin = await getAdminSession();
-  if (!admin) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  }
+  const auth = await requireStoreAuth();
+  if (auth.errorResponse) return auth.errorResponse;
 
   const installed = await prisma.installedApp.findMany({
+    where: { storeId: auth.storeId },
     orderBy: { installedAt: 'desc' },
   });
   const installedMap = new Map(installed.map((item) => [item.appSlug, item]));
@@ -27,10 +26,8 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
-  const admin = await getAdminSession();
-  if (!admin) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  }
+  const auth = await requireStoreAuth();
+  if (auth.errorResponse) return auth.errorResponse;
 
   try {
     const body = await req.json();
@@ -42,9 +39,17 @@ export async function POST(req: NextRequest) {
     }
 
     const record = await prisma.installedApp.upsert({
-      where: { appSlug: slug },
+      where: {
+        storeId_appSlug: {
+          storeId: auth.storeId,
+          appSlug: slug,
+        },
+      },
       update: {},
-      create: { appSlug: slug },
+      create: {
+        storeId: auth.storeId,
+        appSlug: slug,
+      },
     });
 
     return NextResponse.json({ success: true, installedApp: record });
@@ -57,10 +62,8 @@ export async function POST(req: NextRequest) {
 }
 
 export async function DELETE(req: NextRequest) {
-  const admin = await getAdminSession();
-  if (!admin) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  }
+  const auth = await requireStoreAuth();
+  if (auth.errorResponse) return auth.errorResponse;
 
   try {
     const urlSlug = req.nextUrl.searchParams.get('slug');
@@ -76,7 +79,7 @@ export async function DELETE(req: NextRequest) {
     }
 
     await prisma.installedApp.deleteMany({
-      where: { appSlug: slug },
+      where: { storeId: auth.storeId, appSlug: slug },
     });
 
     return NextResponse.json({ success: true });

@@ -23,6 +23,7 @@ import {
   AdminConfirmDialog,
   AdminDropdown,
 } from '@/components/admin/ui';
+import { useAdminHref } from '@/components/admin/AdminRouteContext';
 
 export interface CollectionListItem {
   id: string;
@@ -42,6 +43,7 @@ export default function CollectionsListClient({
   initialCollections,
 }: CollectionsListClientProps) {
   const router = useRouter();
+  const buildAdminHref = useAdminHref();
   const [collections, setCollections] = useState<CollectionListItem[]>(initialCollections);
 
   useEffect(() => {
@@ -199,7 +201,7 @@ export default function CollectionsListClient({
         subtitle="Group products into curated collections for your storefront."
         primaryAction={
           <Link
-            href="/admin/collections/new"
+            href={buildAdminHref('/admin/collections/new')}
             className="inline-flex items-center gap-1.5 px-4 py-2 bg-[var(--brand-primary,#1a1a1a)] hover:opacity-90 text-white rounded-xl text-xs font-semibold shadow-xs transition-all"
           >
             <Plus className="w-3.5 h-3.5" />
@@ -382,7 +384,7 @@ export default function CollectionsListClient({
             icon={<Layers className="w-6 h-6 text-[#8c9196]" />}
             primaryAction={
               <Link
-                href="/admin/collections/new"
+                href={buildAdminHref('/admin/collections/new')}
                 className="inline-flex items-center gap-1.5 px-4 py-2 bg-[var(--brand-primary,#1a1a1a)] hover:opacity-90 text-white rounded-xl text-xs font-semibold shadow-xs transition-all"
               >
                 <Plus className="w-3.5 h-3.5" />
@@ -421,7 +423,7 @@ export default function CollectionsListClient({
                   onClick={() => {
                     if (isSystemUncategorized) return;
                     setNavigatingId(col.id);
-                    router.push(`/admin/collections/${col.id}`);
+                    router.push(buildAdminHref(`/admin/collections/${col.id}`));
                   }}
                   className={`group px-5 py-1.5 flex items-center justify-between gap-4 transition-all last:rounded-b-2xl ${
                     isSystemUncategorized ? 'cursor-default' : 'cursor-pointer'

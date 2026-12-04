@@ -1,6 +1,7 @@
 import React from 'react';
 import { redirect } from 'next/navigation';
 import { getAdminSession } from '@/lib/auth/session';
+import { resolveAdminStoreId } from '@/lib/stores/storeContext';
 import { themeService, THEME_PRESETS } from '@/services/themeService';
 import OnlineStoreThemesClient, {
   ThemeLibraryItem,
@@ -13,8 +14,9 @@ export default async function OnlineStoreThemesPage() {
   if (!admin) {
     redirect('/admin/login');
   }
+  const storeId = await resolveAdminStoreId(admin);
 
-  const rawThemes = await themeService.listThemes();
+  const rawThemes = await themeService.listThemes(storeId);
 
   const themes: ThemeLibraryItem[] = rawThemes.map((t) => ({
     id: t.id,

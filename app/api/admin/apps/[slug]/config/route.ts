@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getAdminSession } from '@/lib/auth/session';
+import { requireStoreAuth } from '@/lib/auth/apiAuth';
 import prisma from '@/lib/database/prisma';
 import { getAppBySlug } from '@/apps/registry';
 
@@ -7,10 +7,8 @@ export async function GET(
   _req: NextRequest,
   { params }: { params: Promise<{ slug: string }> }
 ) {
-  const admin = await getAdminSession();
-  if (!admin) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  }
+  const auth = await requireStoreAuth();
+  if (auth.errorResponse) return auth.errorResponse;
 
   const { slug } = await params;
   if (!getAppBySlug(slug)) {
@@ -18,7 +16,12 @@ export async function GET(
   }
 
   const installed = await prisma.installedApp.findUnique({
-    where: { appSlug: slug },
+    where: {
+      storeId_appSlug: {
+        storeId: auth.storeId,
+        appSlug: slug,
+      },
+    },
     select: { configJson: true },
   });
 
@@ -42,10 +45,8 @@ export async function PUT(
   req: NextRequest,
   { params }: { params: Promise<{ slug: string }> }
 ) {
-  const admin = await getAdminSession();
-  if (!admin) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  }
+  const auth = await requireStoreAuth();
+  if (auth.errorResponse) return auth.errorResponse;
 
   const { slug } = await params;
   if (!getAppBySlug(slug)) {
@@ -57,7 +58,12 @@ export async function PUT(
     const configPayload = body?.config ?? body;
 
     const updated = await prisma.installedApp.update({
-      where: { appSlug: slug },
+      where: {
+        storeId_appSlug: {
+          storeId: auth.storeId,
+          appSlug: slug,
+        },
+      },
       data: {
         configJson: JSON.stringify(configPayload),
       },

@@ -1,5 +1,6 @@
 import React from 'react';
 import prisma from '@/lib/database/prisma';
+import { resolveStorefrontStoreId } from '@/lib/stores/storeContext';
 import ProductCard from '../ProductCard';
 
 interface SearchResultsProps {
@@ -8,16 +9,20 @@ interface SearchResultsProps {
   };
   cardStyle?: any;
   query?: string;
+  storeId?: string;
 }
 
 export default async function SearchResultsSection({
   settings,
   cardStyle,
   query = '',
+  storeId: propStoreId,
 }: SearchResultsProps) {
+  const storeId = propStoreId || (await resolveStorefrontStoreId());
   const products = query.trim()
     ? await prisma.product.findMany({
         where: {
+          storeId,
           status: 'ACTIVE',
           OR: [
             { title: { contains: query, mode: 'insensitive' } },

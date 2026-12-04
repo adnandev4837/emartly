@@ -2,6 +2,8 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
+import StorefrontLink from './StorefrontLink';
+import { useStorefrontSlug } from './StorefrontRouteContext';
 import { ArrowRight, CheckCircle2 } from 'lucide-react';
 import SocialIcon from './SocialIcon';
 import PaymentBadge from './PaymentBadge';
@@ -40,6 +42,7 @@ export default function StorefrontFooter({
   availableMenus = {},
   settings,
 }: StorefrontFooterProps) {
+  const storeSlug = useStorefrontSlug();
   const [email, setEmail] = useState('');
   const [subscribed, setSubscribed] = useState(false);
   const [error, setError] = useState('');
@@ -197,14 +200,17 @@ export default function StorefrontFooter({
           <ul key={item.id} className="space-y-2.5 text-sm">
             {links.map((linkItem) => (
               <li key={linkItem.id}>
-                <Link href={linkItem.url} className="hover:text-white transition-colors">
+                <StorefrontLink href={linkItem.url} className="hover:text-white transition-colors">
                   {linkItem.title}
-                </Link>
+                </StorefrontLink>
               </li>
             ))}
             {iSettings.menuHandle === 'footer-menu' && (
               <li>
-                <Link href="/admin" className="text-emerald-400 hover:text-emerald-300 transition-colors">
+                <Link
+                  href={storeSlug ? `/admin/${storeSlug}` : '/admin'}
+                  className="text-emerald-400 hover:text-emerald-300 transition-colors"
+                >
                   Store Admin Portal ↗
                 </Link>
               </li>

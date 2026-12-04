@@ -35,6 +35,8 @@ import { AdminModal } from './ui/AdminModal';
 import { AdminButton } from './ui/AdminButton';
 import { AdminConfirmDialog } from './ui/AdminConfirmDialog';
 import { getAppBySlug } from '@/apps/registry';
+import { useAdminHref, useAdminStoreSlug } from './AdminRouteContext';
+import { stripAdminStoreSlug } from '@/lib/stores/storePaths';
 
 export interface AdminHeaderProps {
   onMobileMenuToggle?: () => void;
@@ -44,6 +46,7 @@ export interface AdminHeaderProps {
   adminRole?: string;
   storeName?: string;
   installedAppSlugs?: string[];
+  isRestrictedMode?: boolean;
 }
 
 export default function AdminHeader({
@@ -54,9 +57,13 @@ export default function AdminHeader({
   adminRole = 'Owner',
   storeName,
   installedAppSlugs = [],
+  isRestrictedMode = false,
 }: AdminHeaderProps) {
   const pathname = usePathname();
   const router = useRouter();
+  const storeSlug = useAdminStoreSlug();
+  const buildAdminHref = useAdminHref();
+  const normalizedPath = stripAdminStoreSlug(pathname, storeSlug);
   const [internalSearchOpen, setInternalSearchOpen] = useState(false);
   const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
@@ -66,12 +73,12 @@ export default function AdminHeader({
   const [uninstallingApp, setUninstallingApp] = useState(false);
 
   const activeInstalledApp = useMemo(() => {
-    const p = pathname || '';
+    const p = normalizedPath || '';
     if (!p.startsWith('/admin/apps/') || p.startsWith('/admin/apps/store/')) return null;
     const slug = p.replace('/admin/apps/', '').split('/')[0];
     if (!slug || !installedAppSlugs.includes(slug)) return null;
     return getAppBySlug(slug) || null;
-  }, [pathname, installedAppSlugs]);
+  }, [normalizedPath, installedAppSlugs]);
 
   const handleUninstallApp = async () => {
     if (!activeInstalledApp) return;
@@ -83,7 +90,7 @@ export default function AdminHeader({
       );
       if (res.ok) {
         setUninstallAppOpen(false);
-        router.push('/admin/apps');
+        router.push(buildAdminHref('/admin/apps'));
         router.refresh();
       }
     } finally {
@@ -121,7 +128,7 @@ export default function AdminHeader({
   }, [pathname]);
 
   const navInfo = useMemo(() => {
-    const p = pathname || '/admin';
+    const p = normalizedPath || '/admin';
     type Crumb = { label: string; href?: string };
 
     let icon: React.ElementType = Home;
@@ -207,6 +214,8 @@ export default function AdminHeader({
       icon = Settings;
       const tabLabels: Record<string, string> = {
         general: 'General',
+        billing: 'Plan & Billing',
+        plan: 'Plan & Billing',
         staff: 'Staff & Roles',
         shipping: 'Shipping & Delivery',
         payments: 'Payments',
@@ -214,10 +223,17 @@ export default function AdminHeader({
         tax: 'Tax',
         locations: 'Locations',
       };
-      crumbs = [
-        { label: 'Settings', href: '/admin/settings?tab=general' },
-        { label: tabLabels[settingsTab] || 'General' },
-      ];
+      if (isRestrictedMode) {
+        crumbs = [
+          { label: 'Settings' },
+          { label: 'Plan & Billing' },
+        ];
+      } else {
+        crumbs = [
+          { label: 'Settings', href: '/admin/settings?tab=general' },
+          { label: tabLabels[settingsTab] || 'General' },
+        ];
+      }
     } else if (p.startsWith('/admin/shipping')) {
       icon = Settings;
       crumbs = [{ label: 'Settings', href: '/admin/settings?tab=general' }, { label: 'Shipping & Delivery' }];
@@ -231,12 +247,12 @@ export default function AdminHeader({
 
     const parentHref = crumbs.length > 1 ? crumbs[crumbs.length - 2].href : undefined;
     return { Icon: icon, crumbs, parentHref };
-  }, [pathname, settingsTab, appsTab]);
+  }, [normalizedPath, settingsTab, appsTab]);
 
   const handleBack = () => {
     if (navInfo.parentHref) {
-      router.push(navInfo.parentHref);
-    } else if (pathname !== '/admin') {
+      router.push(buildAdminHref(navInfo.parentHref));
+    } else if (normalizedPath !== '/admin') {
       router.back();
     }
   };
@@ -248,7 +264,7 @@ export default function AdminHeader({
     } catch (err) {
       console.error('Logout error:', err);
     } finally {
-      window.location.href = '/admin/login';
+      window.location.href = '/login';
     }
   };
 
@@ -269,15 +285,17 @@ export default function AdminHeader({
 
           {/* Back Button + Breadcrumb Trail */}
           <div className="flex items-center gap-2.5 min-w-0">
-            <button
-              type="button"
-              onClick={handleBack}
-              disabled={pathname === '/admin'}
-              className="w-7 h-7 rounded-full border border-[#e1e3e5] bg-white hover:bg-[#f6f6f7] flex items-center justify-center text-[#4a4a4a] shadow-2xs transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-default shrink-0"
-              aria-label="Go back"
-            >
-              <ChevronLeft className="w-4 h-4" />
-            </button>
+            {!isRestrictedMode && (
+              <button
+                type="button"
+                onClick={handleBack}
+                disabled={normalizedPath === '/admin'}
+                className="w-7 h-7 rounded-full border border-[#e1e3e5] bg-white hover:bg-[#f6f6f7] flex items-center justify-center text-[#4a4a4a] shadow-2xs transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-default shrink-0"
+                aria-label="Go back"
+              >
+                <ChevronLeft className="w-4 h-4" />
+              </button>
+            )}
 
             <nav aria-label="Breadcrumb" className="flex items-center gap-2 min-w-0 text-[13px]">
               {navInfo.crumbs.map((crumb, idx) => {
@@ -293,7 +311,7 @@ export default function AdminHeader({
                       </span>
                     ) : (
                       <Link
-                        href={crumb.href}
+                        href={buildAdminHref(crumb.href)}
                         className="font-medium text-[#6d7175] hover:text-[#202223] transition-colors truncate"
                       >
                         {crumb.label}
@@ -338,20 +356,32 @@ export default function AdminHeader({
               </span>
             </div>
             <div className="py-1">
-              <Link
-                href="/admin/settings"
-                className="flex items-center gap-2 px-3.5 py-2 text-xs text-neutral-700 hover:bg-neutral-50 transition-colors"
-              >
-                <Settings className="w-3.5 h-3.5 text-neutral-400" />
-                Store Settings
-              </Link>
-              <Link
-                href="/admin/settings?tab=staff"
-                className="flex items-center gap-2 px-3.5 py-2 text-xs text-neutral-700 hover:bg-neutral-50 transition-colors"
-              >
-                <User className="w-3.5 h-3.5 text-neutral-400" />
-                Staff Accounts
-              </Link>
+              {isRestrictedMode ? (
+                <Link
+                  href={buildAdminHref('/admin/settings?tab=billing')}
+                  className="flex items-center gap-2 px-3.5 py-2 text-xs text-neutral-700 hover:bg-neutral-50 transition-colors"
+                >
+                  <CreditCard className="w-3.5 h-3.5 text-neutral-400" />
+                  Plan &amp; Billing
+                </Link>
+              ) : (
+                <>
+                  <Link
+                    href={buildAdminHref('/admin/settings')}
+                    className="flex items-center gap-2 px-3.5 py-2 text-xs text-neutral-700 hover:bg-neutral-50 transition-colors"
+                  >
+                    <Settings className="w-3.5 h-3.5 text-neutral-400" />
+                    Store Settings
+                  </Link>
+                  <Link
+                    href={buildAdminHref('/admin/settings?tab=staff')}
+                    className="flex items-center gap-2 px-3.5 py-2 text-xs text-neutral-700 hover:bg-neutral-50 transition-colors"
+                  >
+                    <User className="w-3.5 h-3.5 text-neutral-400" />
+                    Staff Accounts
+                  </Link>
+                </>
+              )}
             </div>
             <div className="border-t border-neutral-100 py-1">
               <button

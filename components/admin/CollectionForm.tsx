@@ -19,6 +19,7 @@ import {
   ImageUploadField,
   useAdminToast,
 } from '@/components/admin/ui';
+import { useAdminHref } from '@/components/admin/AdminRouteContext';
 
 interface ConditionRule {
   field: 'title' | 'price' | 'vendor' | 'productType' | 'tag' | 'inventory';
@@ -51,6 +52,7 @@ const selectClassName =
 
 export function CollectionForm({ initialCollection, allProducts }: CollectionFormProps) {
   const router = useRouter();
+  const buildAdminHref = useAdminHref();
   const isEditing = !!initialCollection;
 
   const [title, setTitle] = useState(initialCollection?.title || '');
@@ -259,7 +261,7 @@ export function CollectionForm({ initialCollection, allProducts }: CollectionFor
       }
 
       showToast(isEditing ? 'Changes saved' : 'Collection created', 'success');
-      router.push('/admin/collections');
+      router.push(buildAdminHref('/admin/collections'));
       router.refresh();
     } catch (err: any) {
       setError(err.message || 'Error saving collection');
@@ -287,7 +289,7 @@ export function CollectionForm({ initialCollection, allProducts }: CollectionFor
       }
       setDeleteDialogOpen(false);
       showToast('Collection deleted', 'delete');
-      router.push('/admin/collections');
+      router.push(buildAdminHref('/admin/collections'));
       router.refresh();
     } catch (err: any) {
       setError(err.message || 'Failed to delete collection');

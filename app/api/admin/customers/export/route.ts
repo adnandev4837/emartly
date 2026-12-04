@@ -1,19 +1,19 @@
 import { NextResponse } from 'next/server';
 import { CustomerCsvService } from '@/services/CustomerCsvService';
-import { getAdminSession } from '@/lib/auth/session';
+import { requireStoreAuth } from '@/lib/auth/apiAuth';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(request: Request) {
   try {
-    const admin = await getAdminSession();
-    if (!admin) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    const auth = await requireStoreAuth();
+    if (auth.errorResponse) return auth.errorResponse;
 
     const { searchParams } = new URL(request.url);
     const idsParam = searchParams.get('ids');
     const customerIds = idsParam ? idsParam.split(',').filter(Boolean) : undefined;
 
-    const csvContent = await CustomerCsvService.exportToCsv({ customerIds });
+    const csvContent = await CustomerCsvService.exportToCsv(auth.storeId, { customerIds });
     const filename = `customers_export_${new Date().toISOString().slice(0, 10)}.csv`;
 
     return new NextResponse(csvContent, {

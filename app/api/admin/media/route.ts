@@ -1,15 +1,15 @@
 import { NextResponse } from 'next/server';
 import { settingsService } from '@/services/settingsService';
-import { getAdminSession } from '@/lib/auth/session';
+import { requireStoreAuth } from '@/lib/auth/apiAuth';
 import fs from 'fs/promises';
 import path from 'path';
 
 export async function GET() {
   try {
-    const admin = await getAdminSession();
-    if (!admin) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    const auth = await requireStoreAuth();
+    if (auth.errorResponse) return auth.errorResponse;
 
-    const media = await settingsService.getMedia();
+    const media = await settingsService.getMedia(auth.storeId);
     return NextResponse.json(media);
   } catch (error: any) {
     return NextResponse.json({ error: error.message || 'Failed to fetch media' }, { status: 500 });
@@ -18,8 +18,9 @@ export async function GET() {
 
 export async function POST(request: Request) {
   try {
-    const admin = await getAdminSession();
-    if (!admin) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    const auth = await requireStoreAuth();
+    if (auth.errorResponse) return auth.errorResponse;
+    const { storeId } = auth;
 
     const contentType = request.headers.get('content-type') || '';
 
@@ -30,7 +31,7 @@ export async function POST(request: Request) {
         return NextResponse.json({ error: 'fileUrl is required' }, { status: 400 });
       }
 
-      const media = await settingsService.createMedia({
+      const media = await settingsService.createMedia(storeId, {
         fileName: body.fileName || path.basename(body.fileUrl) || 'image.jpg',
         fileUrl: body.fileUrl,
         fileType: body.fileType || 'image',
@@ -85,7 +86,7 @@ export async function POST(request: Request) {
       const folderId =
         typeof folderIdValue === 'string' && folderIdValue.trim() ? folderIdValue.trim() : null;
 
-      const media = await settingsService.createMedia({
+      const media = await settingsService.createMedia(storeId, {
         fileName: file.name,
         fileUrl,
         fileType: file.type.startsWith('video') ? 'video' : 'image',
@@ -106,8 +107,8 @@ export async function POST(request: Request) {
 
 export async function PATCH(request: Request) {
   try {
-    const admin = await getAdminSession();
-    if (!admin) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    const auth = await requireStoreAuth();
+    if (auth.errorResponse) return auth.errorResponse;
 
     const body = await request.json();
     const ids: string[] = Array.isArray(body.ids) ? body.ids : body.id ? [body.id] : [];
@@ -116,7 +117,7 @@ export async function PATCH(request: Request) {
     }
 
     const folderId = body.folderId ? String(body.folderId) : null;
-    await settingsService.moveMediaToFolder(ids, folderId);
+    await settingsService.moveMediaToFolder(auth.storeId, ids, folderId);
 
     return NextResponse.json({ success: true });
   } catch (error: any) {
@@ -126,14 +127,14 @@ export async function PATCH(request: Request) {
 
 export async function DELETE(request: Request) {
   try {
-    const admin = await getAdminSession();
-    if (!admin) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    const auth = await requireStoreAuth();
+    if (auth.errorResponse) return auth.errorResponse;
 
     const { searchParams } = new URL(request.url);
     const id = searchParams.get('id');
     if (!id) return NextResponse.json({ error: 'id is required' }, { status: 400 });
 
-    await settingsService.deleteMedia(id);
+    await settingsService.deleteMedia(auth.storeId, id);
     return NextResponse.json({ success: true });
   } catch (error: any) {
     return NextResponse.json({ error: error.message || 'Failed to delete media' }, { status: 500 });

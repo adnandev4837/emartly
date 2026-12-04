@@ -1,13 +1,11 @@
 import { NextResponse } from 'next/server';
 import { themeService } from '@/services/themeService';
-import { getAdminSession } from '@/lib/auth/session';
+import { requireStoreAuth } from '@/lib/auth/apiAuth';
 
 export async function POST(request: Request) {
   try {
-    const admin = await getAdminSession();
-    if (!admin) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
+    const auth = await requireStoreAuth();
+    if (auth.errorResponse) return auth.errorResponse;
 
     const { themeId, name, pageType, handle, cloneFromId } = await request.json();
     if (!themeId || !name || !pageType) {
@@ -15,7 +13,7 @@ export async function POST(request: Request) {
     }
 
     const cleanHandle = (handle || name).toLowerCase().replace(/[^a-z0-9_-]/g, '-');
-    const template = await themeService.createTemplate(themeId, {
+    const template = await themeService.createTemplate(auth.storeId, themeId, {
       name,
       pageType,
       handle: cleanHandle,

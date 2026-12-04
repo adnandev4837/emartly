@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import Link from 'next/link';
+import { useAdminHref, useAdminStoreSlug } from '@/components/admin/AdminRouteContext';
 import {
   Smartphone,
   Tablet,
@@ -99,6 +100,8 @@ interface ThemeCustomizerProps {
 }
 
 export default function ThemeCustomizer({ initialThemeData, collections }: ThemeCustomizerProps) {
+  const storeSlug = useAdminStoreSlug();
+  const buildAdminHref = useAdminHref();
   const [themeData, setThemeData] = useState<ThemeFullPayload>(initialThemeData);
   const [activeTab, setActiveTab] = useState<'widgets' | 'sections' | 'settings'>('sections');
   const [addSectionTab, setAddSectionTab] = useState<'prebuilt' | 'blank'>('blank');
@@ -2252,7 +2255,7 @@ export default function ThemeCustomizer({ initialThemeData, collections }: Theme
         {/* Left: Exit & Theme status */}
         <div className="flex items-center gap-3">
           <Link
-            href="/admin/online-store"
+            href={buildAdminHref('/admin/online-store')}
             className="p-1.5 text-gray-400 hover:text-white rounded-md hover:bg-[#282828] transition-colors"
             title="Exit to Themes"
           >
@@ -3989,7 +3992,11 @@ export default function ThemeCustomizer({ initialThemeData, collections }: Theme
             <iframe
               ref={iframeRef}
               key={`${activeTemplate.handle}-${previewKey}`}
-              src={`/preview?template=${activeTemplate.handle}&v=${previewKey}`}
+              src={
+                storeSlug
+                  ? `/${storeSlug}/preview?template=${activeTemplate.handle}&v=${previewKey}`
+                  : `/preview?template=${activeTemplate.handle}&v=${previewKey}`
+              }
               title="Live Storefront Preview"
               className="w-full h-full border-none select-none"
             />

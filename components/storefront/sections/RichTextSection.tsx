@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import Link from 'next/link';
+import StorefrontLink from '../StorefrontLink';
 import { ArrowRight } from 'lucide-react';
 
 interface RichTextProps {
@@ -30,13 +30,13 @@ export default function RichTextSection({ settings }: RichTextProps) {
       </div>
       {settings.buttonText && settings.buttonUrl && (
         <div className="pt-2">
-          <Link
+          <StorefrontLink
             href={settings.buttonUrl}
             className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-gray-900 hover:text-gray-600 border-b border-gray-900 pb-1"
           >
             {settings.buttonText}
             <ArrowRight className="w-3.5 h-3.5" />
-          </Link>
+          </StorefrontLink>
         </div>
       )}
     </section>

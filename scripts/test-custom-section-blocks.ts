@@ -44,7 +44,11 @@ async function runTests() {
     // Test 2: Fetch Default Theme & Active Template
     // -------------------------------------------------------------
     console.log('\n--- Test 2: Fetch Default Theme and Templates ---');
-    const activeTheme = await themeService.getActiveTheme();
+    const defaultStore = await prisma.store.findFirst({ orderBy: { createdAt: 'asc' } });
+    if (!defaultStore) throw new Error('No store found');
+    const storeId = defaultStore.id;
+
+    const activeTheme = await themeService.getActiveTheme(storeId);
     assert(!!activeTheme, `Active theme found: "${activeTheme?.name}" (${activeTheme?.id})`);
 
     const homeTemplate = await prisma.pageTemplate.findFirst({
@@ -203,7 +207,7 @@ async function runTests() {
     // Test 5: Save Custom Section as Reusable Template
     // -------------------------------------------------------------
     console.log('\n--- Test 5: Save as Reusable CustomSectionTemplate ---');
-    const savedTemplate = await themeService.saveCustomSectionTemplate({
+    const savedTemplate = await themeService.saveCustomSectionTemplate(storeId, {
       name: 'Promotional Capsule Banner',
       handle: createdTemplateHandle,
       category: 'Promotions',
@@ -220,7 +224,7 @@ async function runTests() {
     assert(parsedDefaultBlocks.length === 8, `Reusable template contains all 8 customized blocks`);
 
     // Verify it appears in themeService.getFullThemeData
-    const fullThemeData = await themeService.getFullThemeData('index');
+    const fullThemeData = await themeService.getFullThemeData(storeId, 'index');
     const foundInLibrary = fullThemeData.customSections.find((cs) => cs.handle === createdTemplateHandle);
     assert(!!foundInLibrary, `Template "${createdTemplateHandle}" is returned in Custom Sections Library`);
 
@@ -229,6 +233,7 @@ async function runTests() {
     // -------------------------------------------------------------
     console.log('\n--- Test 6: Instantiate Custom Section Template on Product Page ---');
     const instantiated = await themeService.addSection(
+      storeId,
       activeTheme.id,
       productTemplate!.id,
       createdTemplateHandle

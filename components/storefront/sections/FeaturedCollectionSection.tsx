@@ -1,6 +1,7 @@
 import React from 'react';
-import Link from 'next/link';
+import StorefrontLink from '../StorefrontLink';
 import prisma from '@/lib/database/prisma';
+import { resolveStorefrontStoreId } from '@/lib/stores/storeContext';
 import ProductCard from '../ProductCard';
 import { ArrowRight } from 'lucide-react';
 
@@ -14,17 +15,20 @@ interface FeaturedCollectionProps {
     showViewAll?: boolean;
   };
   cardStyle?: any;
+  storeId?: string;
 }
 
 export default async function FeaturedCollectionSection({
   settings,
   cardStyle,
+  storeId: propStoreId,
 }: FeaturedCollectionProps) {
+  const storeId = propStoreId || (await resolveStorefrontStoreId());
   const collectionHandle = settings.collectionHandle || 'bestsellers';
   const productsToShow = Number(settings.productsToShow) || 4;
 
   const collection = await prisma.collection.findUnique({
-    where: { handle: collectionHandle },
+    where: { storeId_handle: { storeId, handle: collectionHandle } },
     include: {
       products: {
         take: productsToShow,
@@ -68,13 +72,13 @@ export default async function FeaturedCollectionSection({
         </div>
 
         {settings.showViewAll !== false && (
-          <Link
+          <StorefrontLink
             href={`/collections/${collectionHandle}`}
             className="mt-4 sm:mt-0 text-xs font-semibold uppercase tracking-wider text-gray-900 hover:text-gray-600 flex items-center gap-1.5 group transition-colors"
           >
             Explore Collection
             <ArrowRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-1" />
-          </Link>
+          </StorefrontLink>
         )}
       </div>
 

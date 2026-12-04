@@ -1,6 +1,7 @@
 import React from 'react';
 import { redirect } from 'next/navigation';
 import { getAdminSession } from '@/lib/auth/session';
+import { resolveAdminStoreId } from '@/lib/stores/storeContext';
 import prisma from '@/lib/database/prisma';
 import { productService } from '@/services/productService';
 import ProductsTableClient from '@/components/admin/ProductsTableClient';
@@ -27,11 +28,12 @@ export default async function AdminProductsPage(props: AdminProductsPageProps) {
   const admin = await getAdminSession();
   if (!admin) redirect('/admin/login');
 
+  const storeId = await resolveAdminStoreId(admin);
   const page = parseInt(searchParams.page || '1', 10);
   const limit = parseInt(searchParams.limit || '50', 10);
 
   const [result, categories, collections, allMeta] = await Promise.all([
-    productService.getAll({
+    productService.getAll(storeId, {
       status: searchParams.status,
       search: searchParams.search,
       stockStatus: searchParams.stockStatus,
@@ -44,14 +46,17 @@ export default async function AdminProductsPage(props: AdminProductsPageProps) {
       limit,
     }),
     prisma.category.findMany({
+      where: { storeId },
       select: { id: true, name: true },
       orderBy: { name: 'asc' },
     }),
     prisma.collection.findMany({
+      where: { storeId },
       select: { id: true, title: true },
       orderBy: { title: 'asc' },
     }),
     prisma.product.findMany({
+      where: { storeId },
       select: { vendor: true, productType: true },
     }),
   ]);

@@ -3,7 +3,7 @@ import { CheckoutPricingService } from './CheckoutPricingService';
 import { DiscountValidationService } from './DiscountValidationService';
 
 export const cartService = {
-  async getOrCreateCart(token: string, customerId?: string) {
+  async getOrCreateCart(storeId: string, token: string, customerId?: string) {
     let cart = await prisma.cart.findUnique({
       where: { token },
       include: {
@@ -19,9 +19,35 @@ export const cartService = {
       },
     });
 
+    if (cart && cart.storeId !== storeId) {
+      // Re-bind stale cart token to the active store without cross-store item leakage
+      await prisma.cartItem.deleteMany({ where: { cartId: cart.id } });
+      cart = await prisma.cart.update({
+        where: { id: cart.id },
+        data: {
+          storeId,
+          customerId: customerId || null,
+          discountCode: null,
+          note: null,
+        },
+        include: {
+          items: {
+            include: {
+              variant: {
+                include: {
+                  product: true,
+                },
+              },
+            },
+          },
+        },
+      });
+    }
+
     if (!cart) {
       cart = await prisma.cart.create({
         data: {
+          storeId,
           token,
           customerId: customerId || null,
         },
@@ -39,16 +65,18 @@ export const cartService = {
       });
     }
 
-    return this.calculateCartTotals(cart);
+    return this.calculateCartTotals(storeId, cart);
   },
 
-  async addToCart(token: string, variantId: string, quantity: number = 1, customerId?: string) {
+  async addToCart(storeId: string, token: string, variantId: string, quantity: number = 1, customerId?: string) {
     const variant = await prisma.productVariant.findUnique({
       where: { id: variantId },
       include: { product: true },
     });
 
-    if (!variant) throw new Error('Product variant not found');
+    if (!variant || variant.product.storeId !== storeId) {
+      throw new Error('Product variant not found');
+    }
     if (variant.trackInventory && !variant.continueSellingOutOfStock) {
       if (variant.inventoryQuantity < quantity) {
         throw new Error(`Only ${variant.inventoryQuantity} items available in stock.`);
@@ -56,9 +84,16 @@ export const cartService = {
     }
 
     let cart = await prisma.cart.findUnique({ where: { token } });
+    if (cart && cart.storeId !== storeId) {
+      await prisma.cartItem.deleteMany({ where: { cartId: cart.id } });
+      cart = await prisma.cart.update({
+        where: { id: cart.id },
+        data: { storeId, customerId: customerId || null, discountCode: null, note: null },
+      });
+    }
     if (!cart) {
       cart = await prisma.cart.create({
-        data: { token, customerId: customerId || null },
+        data: { storeId, token, customerId: customerId || null },
       });
     }
 
@@ -92,21 +127,22 @@ export const cartService = {
       });
     }
 
-    return this.getOrCreateCart(token);
+    return this.getOrCreateCart(storeId, token);
   },
 
-  async updateQuantity(token: string, variantId: string, quantity: number) {
-    const cart = await prisma.cart.findUnique({ where: { token } });
+  async updateQuantity(storeId: string, token: string, variantId: string, quantity: number) {
+    const cart = await prisma.cart.findFirst({ where: { token, storeId } });
     if (!cart) throw new Error('Cart not found');
 
     if (quantity <= 0) {
-      return this.removeItem(token, variantId);
+      return this.removeItem(storeId, token, variantId);
     }
 
     const variant = await prisma.productVariant.findUnique({
       where: { id: variantId },
+      include: { product: { select: { storeId: true } } },
     });
-    if (!variant) throw new Error('Variant not found');
+    if (!variant || variant.product.storeId !== storeId) throw new Error('Variant not found');
 
     if (variant.trackInventory && !variant.continueSellingOutOfStock && variant.inventoryQuantity < quantity) {
       throw new Error(`Only ${variant.inventoryQuantity} units available.`);
@@ -122,11 +158,11 @@ export const cartService = {
       data: { quantity },
     });
 
-    return this.getOrCreateCart(token);
+    return this.getOrCreateCart(storeId, token);
   },
 
-  async removeItem(token: string, variantId: string) {
-    const cart = await prisma.cart.findUnique({ where: { token } });
+  async removeItem(storeId: string, token: string, variantId: string) {
+    const cart = await prisma.cart.findFirst({ where: { token, storeId } });
     if (!cart) return null;
 
     await prisma.cartItem.deleteMany({
@@ -136,12 +172,12 @@ export const cartService = {
       },
     });
 
-    return this.getOrCreateCart(token);
+    return this.getOrCreateCart(storeId, token);
   },
 
-  async applyDiscount(token: string, code: string) {
-    const cart = await prisma.cart.findUnique({
-      where: { token },
+  async applyDiscount(storeId: string, token: string, code: string) {
+    const cart = await prisma.cart.findFirst({
+      where: { token, storeId },
       include: {
         items: {
           include: {
@@ -155,13 +191,14 @@ export const cartService = {
     if (!cart) throw new Error('Cart not found');
 
     const customer = cart.customerId
-      ? await prisma.customer.findUnique({ where: { id: cart.customerId } })
+      ? await prisma.customer.findFirst({ where: { id: cart.customerId, storeId } })
       : null;
 
-    const enrichedItems = await CheckoutPricingService.enrichLineItems(cart.items);
+    const enrichedItems = await CheckoutPricingService.enrichLineItems(cart.items, storeId);
     const subtotal = enrichedItems.reduce((sum, item) => sum + item.lineTotal, 0);
 
-    const validation = await DiscountValidationService.validateCode(code, {
+    const validation = await DiscountValidationService.validateCode(storeId, code, {
+      storeId,
       items: enrichedItems,
       subtotal,
       currency: 'USD',
@@ -184,18 +221,21 @@ export const cartService = {
       data: { discountCode: code.toUpperCase() },
     });
 
-    return this.getOrCreateCart(token);
+    return this.getOrCreateCart(storeId, token);
   },
 
-  async removeDiscount(token: string) {
+  async removeDiscount(storeId: string, token: string) {
+    const cart = await prisma.cart.findFirst({ where: { token, storeId }, select: { id: true } });
+    if (!cart) throw new Error('Cart not found');
+
     await prisma.cart.update({
-      where: { token },
+      where: { id: cart.id },
       data: { discountCode: null },
     });
-    return this.getOrCreateCart(token);
+    return this.getOrCreateCart(storeId, token);
   },
 
-  async calculateCartTotals(cart: any) {
+  async calculateCartTotals(storeId: string, cart: any) {
     const items = cart.items.map((item: any) => ({
       id: item.id,
       variantId: item.variantId,
@@ -216,17 +256,18 @@ export const cartService = {
     const subtotal = items.reduce((sum: number, item: any) => sum + item.lineTotal, 0);
 
     const customer = cart.customerId
-      ? await prisma.customer.findUnique({ where: { id: cart.customerId } })
+      ? await prisma.customer.findFirst({ where: { id: cart.customerId, storeId } })
       : null;
 
-    const enrichedItems = await CheckoutPricingService.enrichLineItems(cart.items);
+    const enrichedItems = await CheckoutPricingService.enrichLineItems(cart.items, storeId);
 
-    const storeSettings = await prisma.storeSettings.findFirst();
+    const storeSettings = await prisma.storeSettings.findUnique({ where: { storeId } });
     const defaultShippingFee = storeSettings?.defaultShippingFee || 10;
     const currency = storeSettings?.currency || 'USD';
     const currencySymbol = storeSettings?.currencySymbol || '$';
 
-    const pricing = await CheckoutPricingService.calculatePricing({
+    const pricing = await CheckoutPricingService.calculatePricing(storeId, {
+      storeId,
       items: enrichedItems,
       subtotal,
       currency,
@@ -249,12 +290,12 @@ export const cartService = {
     const freeShippingRemaining = Math.max(0, freeShippingThreshold - subtotal);
     const freeShippingProgress = Math.min(100, Math.round((subtotal / freeShippingThreshold) * 100));
 
-    // Detailed applied discounts list
     const appliedDiscounts = pricing.appliedDiscounts;
     const primaryDiscount = appliedDiscounts.length > 0 ? appliedDiscounts[0] : null;
 
     return {
       id: cart.id,
+      storeId,
       token: cart.token,
       items,
       itemCount,

@@ -1,6 +1,7 @@
 import React from 'react';
 import { notFound, redirect } from 'next/navigation';
 import { getAdminSession } from '@/lib/auth/session';
+import { resolveAdminStoreId } from '@/lib/stores/storeContext';
 import prisma from '@/lib/database/prisma';
 import { productService } from '@/services/productService';
 import ProductForm from '@/components/admin/ProductForm';
@@ -15,14 +16,17 @@ export default async function EditProductPage(
   const params = await props.params;
   const admin = await getAdminSession();
   if (!admin) redirect('/admin/login');
+  const storeId = await resolveAdminStoreId(admin);
 
   const [product, categories, collections] = await Promise.all([
-    productService.getById(params.id),
+    productService.getById(storeId, params.id),
     prisma.category.findMany({
+      where: { storeId },
       orderBy: { name: 'asc' },
       include: { children: { orderBy: { name: 'asc' } } },
     }),
     prisma.collection.findMany({
+      where: { storeId },
       orderBy: { title: 'asc' },
       select: { id: true, title: true, handle: true },
     }),

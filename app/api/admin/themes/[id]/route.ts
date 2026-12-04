@@ -1,21 +1,19 @@
 import { NextResponse } from 'next/server';
-import { getAdminSession } from '@/lib/auth/session';
+import { requireStoreAuth } from '@/lib/auth/apiAuth';
 import { themeService } from '@/services/themeService';
 
 export async function PATCH(request: Request, props: { params: Promise<{ id: string }> }) {
   const params = await props.params;
   try {
-    const admin = await getAdminSession();
-    if (!admin) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
+    const auth = await requireStoreAuth();
+    if (auth.errorResponse) return auth.errorResponse;
 
     const { name } = await request.json();
     if (!name || !String(name).trim()) {
       return NextResponse.json({ error: 'Theme name is required' }, { status: 400 });
     }
 
-    const theme = await themeService.renameTheme(params.id, String(name));
+    const theme = await themeService.renameTheme(auth.storeId, params.id, String(name));
     return NextResponse.json({ success: true, theme });
   } catch (error: any) {
     return NextResponse.json(
@@ -28,12 +26,10 @@ export async function PATCH(request: Request, props: { params: Promise<{ id: str
 export async function DELETE(_request: Request, props: { params: Promise<{ id: string }> }) {
   const params = await props.params;
   try {
-    const admin = await getAdminSession();
-    if (!admin) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
+    const auth = await requireStoreAuth();
+    if (auth.errorResponse) return auth.errorResponse;
 
-    await themeService.deleteTheme(params.id);
+    await themeService.deleteTheme(auth.storeId, params.id);
     return NextResponse.json({ success: true });
   } catch (error: any) {
     return NextResponse.json(

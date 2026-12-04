@@ -1,6 +1,7 @@
 import React from 'react';
 import { redirect } from 'next/navigation';
 import { getAdminSession } from '@/lib/auth/session';
+import { resolveAdminStoreId } from '@/lib/stores/storeContext';
 import prisma from '@/lib/database/prisma';
 import { settingsService } from '@/services/settingsService';
 import InventoryTable from '@/components/admin/InventoryTable';
@@ -11,9 +12,11 @@ export const revalidate = 0;
 export default async function AdminInventoryPage() {
   const admin = await getAdminSession();
   if (!admin) redirect('/admin/login');
+  const storeId = await resolveAdminStoreId(admin);
 
   const [variants, locations] = await Promise.all([
     prisma.productVariant.findMany({
+      where: { product: { storeId } },
       include: {
         product: {
           select: { id: true, title: true },
@@ -22,7 +25,7 @@ export default async function AdminInventoryPage() {
       },
       orderBy: { inventoryQuantity: 'asc' },
     }),
-    settingsService.getLocations(),
+    settingsService.getLocations(storeId),
   ]);
 
   const totalStock = variants.reduce((sum, v) => sum + v.inventoryQuantity, 0);

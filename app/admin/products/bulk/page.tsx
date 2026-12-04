@@ -1,6 +1,7 @@
 import React from 'react';
 import { redirect } from 'next/navigation';
 import { getAdminSession } from '@/lib/auth/session';
+import { resolveAdminStoreId } from '@/lib/stores/storeContext';
 import prisma from '@/lib/database/prisma';
 import BulkEditorClient from '@/components/admin/BulkEditorClient';
 
@@ -16,12 +17,13 @@ export default async function BulkEditorPage(props: BulkEditorPageProps) {
   const searchParams = await props.searchParams;
   const admin = await getAdminSession();
   if (!admin) redirect('/admin/login');
+  const storeId = await resolveAdminStoreId(admin);
 
   const productIds = searchParams.ids
     ? searchParams.ids.split(',').filter(Boolean)
     : undefined;
 
-  const where: any = {};
+  const where: any = { storeId };
   if (productIds && productIds.length > 0) {
     where.id = { in: productIds };
   }

@@ -3,14 +3,20 @@ import { slugify } from '@/lib/utilities';
 
 export const UNCATEGORIZED_HANDLE = 'uncategorized';
 
-export async function ensureUncategorizedCollection(db: any = prisma) {
+export async function ensureUncategorizedCollection(storeId: string, db: any = prisma) {
   const existing = await db.collection.findUnique({
-    where: { handle: UNCATEGORIZED_HANDLE },
+    where: {
+      storeId_handle: {
+        storeId,
+        handle: UNCATEGORIZED_HANDLE,
+      },
+    },
   });
   if (existing) return existing;
 
   return db.collection.create({
     data: {
+      storeId,
       title: 'Uncategorized',
       handle: UNCATEGORIZED_HANDLE,
       description: 'Products without an assigned collection.',
@@ -36,8 +42,9 @@ export interface CreateCollectionInput {
 }
 
 export const collectionService = {
-  async getAll() {
+  async getAll(storeId: string) {
     return prisma.collection.findMany({
+      where: { storeId },
       include: {
         products: {
           include: {
@@ -54,9 +61,32 @@ export const collectionService = {
     });
   },
 
-  async getByHandle(handle: string) {
+  async getById(storeId: string, id: string) {
+    return prisma.collection.findFirst({
+      where: { id, storeId },
+      include: {
+        products: {
+          include: {
+            product: {
+              include: {
+                variants: true,
+              },
+            },
+          },
+          orderBy: { position: 'asc' },
+        },
+      },
+    });
+  },
+
+  async getByHandle(storeId: string, handle: string) {
     return prisma.collection.findUnique({
-      where: { handle },
+      where: {
+        storeId_handle: {
+          storeId,
+          handle,
+        },
+      },
       include: {
         products: {
           include: {
@@ -73,11 +103,12 @@ export const collectionService = {
     });
   },
 
-  async create(data: CreateCollectionInput) {
+  async create(storeId: string, data: CreateCollectionInput) {
     const handle = data.handle ? slugify(data.handle) : slugify(data.title);
 
     const collection = await prisma.collection.create({
       data: {
+        storeId,
         title: data.title,
         handle,
         description: data.description,
@@ -92,25 +123,36 @@ export const collectionService = {
     });
 
     if (data.productIds && data.productIds.length > 0) {
-      await prisma.collectionProduct.createMany({
-        data: data.productIds.map((pId, idx) => ({
-          collectionId: collection.id,
-          productId: pId,
-          position: idx,
-        })),
+      const storeProducts = await prisma.product.findMany({
+        where: { id: { in: data.productIds }, storeId },
+        select: { id: true },
       });
+      const validIds = storeProducts.map((p) => p.id);
+      if (validIds.length > 0) {
+        await prisma.collectionProduct.createMany({
+          data: validIds.map((pId, idx) => ({
+            collectionId: collection.id,
+            productId: pId,
+            position: idx,
+          })),
+        });
+      }
     }
 
     return collection;
   },
 
-  async update(id: string, data: Partial<CreateCollectionInput>) {
-    const existing = await prisma.collection.findUnique({
-      where: { id },
+  async update(storeId: string, id: string, data: Partial<CreateCollectionInput>) {
+    const existing = await prisma.collection.findFirst({
+      where: { id, storeId },
       select: { id: true, handle: true },
     });
 
-    if (existing?.handle === UNCATEGORIZED_HANDLE) {
+    if (!existing) {
+      throw new Error('Collection not found.');
+    }
+
+    if (existing.handle === UNCATEGORIZED_HANDLE) {
       throw new Error('The Uncategorized collection is permanent and cannot be modified.');
     }
 
@@ -127,7 +169,7 @@ export const collectionService = {
     if (data.conditions !== undefined) {
       updateData.conditionsJson = data.conditions ? JSON.stringify(data.conditions) : null;
     }
-    if (data.handle && existing?.handle !== UNCATEGORIZED_HANDLE) {
+    if (data.handle && existing.handle !== UNCATEGORIZED_HANDLE) {
       updateData.handle = slugify(data.handle);
     }
 
@@ -137,12 +179,18 @@ export const collectionService = {
     });
 
     if (data.productIds) {
+      const storeProducts = await prisma.product.findMany({
+        where: { id: { in: data.productIds }, storeId },
+        select: { id: true },
+      });
+      const validIds = storeProducts.map((p) => p.id);
+
       await prisma.collectionProduct.deleteMany({
         where: { collectionId: id },
       });
-      if (data.productIds.length > 0) {
+      if (validIds.length > 0) {
         await prisma.collectionProduct.createMany({
-          data: data.productIds.map((pId, idx) => ({
+          data: validIds.map((pId, idx) => ({
             collectionId: id,
             productId: pId,
             position: idx,
@@ -154,9 +202,9 @@ export const collectionService = {
     return collection;
   },
 
-  async delete(id: string) {
-    const target = await prisma.collection.findUnique({
-      where: { id },
+  async delete(storeId: string, id: string) {
+    const target = await prisma.collection.findFirst({
+      where: { id, storeId },
       include: {
         products: { select: { productId: true } },
       },
@@ -179,6 +227,7 @@ export const collectionService = {
     if (affectedProductIds.length > 0) {
       const orphaned = await prisma.product.findMany({
         where: {
+          storeId,
           id: { in: affectedProductIds },
           collectionProducts: { none: {} },
         },
@@ -186,7 +235,7 @@ export const collectionService = {
       });
 
       if (orphaned.length > 0) {
-        const uncategorized = await ensureUncategorizedCollection(prisma);
+        const uncategorized = await ensureUncategorizedCollection(storeId, prisma);
         await prisma.collectionProduct.createMany({
           data: orphaned.map((p) => ({
             collectionId: uncategorized.id,

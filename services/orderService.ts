@@ -40,13 +40,16 @@ export interface CreateOrderInput {
 }
 
 export const orderService = {
-  async getAll(params?: {
-    status?: string;
-    financialStatus?: string;
-    fulfillmentStatus?: string;
-    search?: string;
-  }) {
-    const where: any = {};
+  async getAll(
+    storeId: string,
+    params?: {
+      status?: string;
+      financialStatus?: string;
+      fulfillmentStatus?: string;
+      search?: string;
+    }
+  ) {
+    const where: any = { storeId };
     if (params?.status && params.status !== 'ALL') where.status = params.status;
     if (params?.financialStatus && params.financialStatus !== 'ALL')
       where.financialStatus = params.financialStatus;
@@ -73,9 +76,9 @@ export const orderService = {
     });
   },
 
-  async getById(id: string) {
-    return prisma.order.findUnique({
-      where: { id },
+  async getById(storeId: string, id: string) {
+    return prisma.order.findFirst({
+      where: { id, storeId },
       include: {
         items: true,
         customer: true,
@@ -87,9 +90,14 @@ export const orderService = {
     });
   },
 
-  async getByOrderNumber(orderNumber: string) {
+  async getByOrderNumber(storeId: string, orderNumber: string) {
     return prisma.order.findUnique({
-      where: { orderNumber },
+      where: {
+        storeId_orderNumber: {
+          storeId,
+          orderNumber,
+        },
+      },
       include: {
         items: true,
         customer: true,
@@ -100,20 +108,23 @@ export const orderService = {
     });
   },
 
-  async createOrderFromCart(input: CreateOrderInput) {
+  async createOrderFromCart(storeId: string, input: CreateOrderInput) {
     // 1. Fetch and calculate authoritative server-side cart
-    const cart = await cartService.getOrCreateCart(input.cartToken, input.customerId);
+    const cart = await cartService.getOrCreateCart(storeId, input.cartToken, input.customerId);
 
     if (!cart.items || cart.items.length === 0) {
       throw new Error('Your cart is empty.');
     }
 
-    // 2. Validate inventory for all items
+    // 2. Validate inventory for all items (must belong to this store)
     for (const item of (cart.items as any[])) {
       const variant = await prisma.productVariant.findUnique({
         where: { id: item.variantId },
+        include: { product: { select: { storeId: true } } },
       });
-      if (!variant) throw new Error(`Product variant for "${item.title}" no longer exists.`);
+      if (!variant || variant.product.storeId !== storeId) {
+        throw new Error(`Product variant for "${item.title}" no longer exists.`);
+      }
       if (variant.trackInventory && !variant.continueSellingOutOfStock) {
         if (variant.inventoryQuantity < item.quantity) {
           throw new Error(
@@ -123,18 +134,29 @@ export const orderService = {
       }
     }
 
-    // 3. Generate unique order number
-    const count = await prisma.order.count();
-    const orderNumber = `#${1001 + count}`;
+    // 3. Generate unique per-store order number
+    const count = await prisma.order.count({ where: { storeId } });
+    let nextNumber = 1001 + count;
+    let orderNumber = `#${nextNumber}`;
+    while (
+      await prisma.order.findUnique({
+        where: { storeId_orderNumber: { storeId, orderNumber } },
+        select: { id: true },
+      })
+    ) {
+      nextNumber += 1;
+      orderNumber = `#${nextNumber}`;
+    }
 
-    // 4. Fetch customer profile if logged in
+    // 4. Fetch customer profile if logged in (must belong to this store)
     const customer = input.customerId
-      ? await prisma.customer.findUnique({ where: { id: input.customerId } })
+      ? await prisma.customer.findFirst({ where: { id: input.customerId, storeId } })
       : null;
 
     // 5. Authoritative Pricing & Discount Engine Evaluation
-    const enrichedItems = await CheckoutPricingService.enrichLineItems(cart.items);
+    const enrichedItems = await CheckoutPricingService.enrichLineItems(cart.items, storeId);
     const pricingContext = {
+      storeId,
       items: enrichedItems,
       subtotal: cart.subtotal,
       currency: cart.currency,
@@ -170,7 +192,7 @@ export const orderService = {
       discountCode: cart.discountCode,
     };
 
-    const pricing = await CheckoutPricingService.calculatePricing(pricingContext);
+    const pricing = await CheckoutPricingService.calculatePricing(storeId, pricingContext);
 
     // Determine initial financial status
     const providerUpper = (input.paymentMethod.provider || '').toUpperCase();
@@ -188,8 +210,9 @@ export const orderService = {
       // Create the order record
       const order = await tx.order.create({
         data: {
+          storeId,
           orderNumber,
-          customerId: input.customerId || null,
+          customerId: customer?.id || null,
           guestEmail: input.email,
           guestPhone: input.phone || null,
           status: 'CONFIRMED',
@@ -288,9 +311,9 @@ export const orderService = {
       );
 
       // Update customer lifetime metrics
-      if (input.customerId) {
+      if (customer?.id) {
         await tx.customer.update({
-          where: { id: input.customerId },
+          where: { id: customer.id },
           data: {
             totalSpent: { increment: cart.totalPrice },
             ordersCount: { increment: 1 },
@@ -310,6 +333,7 @@ export const orderService = {
       // Audit Log
       await tx.auditLog.create({
         data: {
+          storeId,
           action: 'ORDER_PLACED',
           entityType: 'Order',
           entityId: order.id,
@@ -340,14 +364,20 @@ export const orderService = {
     return fullOrder || createdOrder;
   },
 
-  async updateOrderStatus(orderId: string, status: string) {
+  async updateOrderStatus(storeId: string, orderId: string, status: string) {
+    const existing = await prisma.order.findFirst({ where: { id: orderId, storeId }, select: { id: true } });
+    if (!existing) throw new Error('Order not found');
+
     return prisma.order.update({
       where: { id: orderId },
       data: { status },
     });
   },
 
-  async updateFinancialStatus(orderId: string, financialStatus: string) {
+  async updateFinancialStatus(storeId: string, orderId: string, financialStatus: string) {
+    const existing = await prisma.order.findFirst({ where: { id: orderId, storeId }, select: { id: true } });
+    if (!existing) throw new Error('Order not found');
+
     return prisma.order.update({
       where: { id: orderId },
       data: { financialStatus },
@@ -355,6 +385,7 @@ export const orderService = {
   },
 
   async fulfillOrder(
+    storeId: string,
     orderId: string,
     shipmentData: {
       trackingCompany?: string;
@@ -363,6 +394,9 @@ export const orderService = {
     }
   ) {
     return prisma.$transaction(async (tx) => {
+      const existing = await tx.order.findFirst({ where: { id: orderId, storeId }, select: { id: true } });
+      if (!existing) throw new Error('Order not found');
+
       const shipment = await tx.shipment.create({
         data: {
           orderId,
@@ -386,6 +420,7 @@ export const orderService = {
   },
 
   async processRefund(
+    storeId: string,
     orderId: string,
     refundData: {
       amount: number;
@@ -393,8 +428,8 @@ export const orderService = {
     }
   ) {
     return prisma.$transaction(async (tx) => {
-      const order = await tx.order.findUnique({
-        where: { id: orderId },
+      const order = await tx.order.findFirst({
+        where: { id: orderId, storeId },
       });
       if (!order) throw new Error('Order not found');
 
@@ -418,7 +453,10 @@ export const orderService = {
     });
   },
 
-  async updateInternalNotes(orderId: string, internalNotes: string) {
+  async updateInternalNotes(storeId: string, orderId: string, internalNotes: string) {
+    const existing = await prisma.order.findFirst({ where: { id: orderId, storeId }, select: { id: true } });
+    if (!existing) throw new Error('Order not found');
+
     return prisma.order.update({
       where: { id: orderId },
       data: { internalNotes },

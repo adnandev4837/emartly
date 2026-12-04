@@ -261,19 +261,20 @@ export const SYSTEM_ROLES: SeedRoleDefinition[] = [
 ];
 
 /**
- * Checks whether an admin user object has a specific permission.
- * Owner or `isSuperAdmin: true` always has all permissions.
+ * Checks whether an admin user object has a specific store-level permission.
+ * Store Owner (`Role.name === 'Owner'` or `StoreMember.role === 'OWNER'`) always has all store permissions.
+ * Note: Platform `User.isSuperAdmin` does NOT bypass store-level RBAC.
  */
 export function checkUserHasPermission(
   user: {
-    isSuperAdmin?: boolean;
+    memberRole?: string | null;
     role?: { name: string } | string;
     permissions?: string[];
   } | null,
   requiredPermission: string
 ): boolean {
   if (!user) return false;
-  if (user.isSuperAdmin) return true;
+  if (user.memberRole === 'OWNER') return true;
   const roleName = typeof user.role === 'string' ? user.role : user.role?.name;
   if (roleName === 'Owner' || roleName === 'Super Admin') return true;
 

@@ -1,14 +1,14 @@
 import { NextResponse } from 'next/server';
 import { orderService } from '@/services/orderService';
-import { getAdminSession } from '@/lib/auth/session';
+import { requireStoreAuth } from '@/lib/auth/apiAuth';
 
 export async function GET(request: Request, props: { params: Promise<{ id: string }> }) {
   const params = await props.params;
   try {
-    const admin = await getAdminSession();
-    if (!admin) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    const auth = await requireStoreAuth();
+    if (auth.errorResponse) return auth.errorResponse;
 
-    const order = await orderService.getById(params.id);
+    const order = await orderService.getById(auth.storeId, params.id);
     if (!order) return NextResponse.json({ error: 'Order not found' }, { status: 404 });
 
     return NextResponse.json(order);
@@ -20,13 +20,14 @@ export async function GET(request: Request, props: { params: Promise<{ id: strin
 export async function PUT(request: Request, props: { params: Promise<{ id: string }> }) {
   const params = await props.params;
   try {
-    const admin = await getAdminSession();
-    if (!admin) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    const auth = await requireStoreAuth();
+    if (auth.errorResponse) return auth.errorResponse;
+    const { storeId } = auth;
 
     const body = await request.json();
 
     if (body.action === 'FULFILL') {
-      const result = await orderService.fulfillOrder(params.id, {
+      const result = await orderService.fulfillOrder(storeId, params.id, {
         trackingCompany: body.trackingCompany,
         trackingNumber: body.trackingNumber,
         trackingUrl: body.trackingUrl,
@@ -35,7 +36,7 @@ export async function PUT(request: Request, props: { params: Promise<{ id: strin
     }
 
     if (body.action === 'REFUND') {
-      const result = await orderService.processRefund(params.id, {
+      const result = await orderService.processRefund(storeId, params.id, {
         amount: body.amount,
         reason: body.reason || 'Customer requested return',
       });
@@ -43,16 +44,16 @@ export async function PUT(request: Request, props: { params: Promise<{ id: strin
     }
 
     if (body.status) {
-      await orderService.updateOrderStatus(params.id, body.status);
+      await orderService.updateOrderStatus(storeId, params.id, body.status);
     }
     if (body.financialStatus) {
-      await orderService.updateFinancialStatus(params.id, body.financialStatus);
+      await orderService.updateFinancialStatus(storeId, params.id, body.financialStatus);
     }
     if (body.internalNotes !== undefined) {
-      await orderService.updateInternalNotes(params.id, body.internalNotes);
+      await orderService.updateInternalNotes(storeId, params.id, body.internalNotes);
     }
 
-    const updated = await orderService.getById(params.id);
+    const updated = await orderService.getById(storeId, params.id);
     return NextResponse.json({ success: true, order: updated });
   } catch (error: any) {
     return NextResponse.json({ error: error.message || 'Failed to update order' }, { status: 500 });

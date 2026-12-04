@@ -1,12 +1,13 @@
 import { NextResponse } from 'next/server';
 import { productService } from '@/services/productService';
-import { getAdminSession } from '@/lib/auth/session';
+import { requireStoreAuth } from '@/lib/auth/apiAuth';
 
 export async function POST(request: Request, props: { params: Promise<{ id: string }> }) {
   const params = await props.params;
   try {
-    const admin = await getAdminSession();
-    if (!admin) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    const auth = await requireStoreAuth();
+    if (auth.errorResponse) return auth.errorResponse;
+    const { admin, storeId } = auth;
 
     let newTitle: string | undefined;
     try {
@@ -17,7 +18,7 @@ export async function POST(request: Request, props: { params: Promise<{ id: stri
     }
 
     const actorName = admin.name || admin.email || 'Admin';
-    const duplicated = await productService.duplicate(params.id, newTitle, actorName);
+    const duplicated = await productService.duplicate(storeId, params.id, newTitle, actorName);
 
     return NextResponse.json({ success: true, product: duplicated });
   } catch (error: any) {

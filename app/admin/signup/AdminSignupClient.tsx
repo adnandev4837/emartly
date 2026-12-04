@@ -1,17 +1,19 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { ShieldCheck, ArrowRight, ArrowLeft, CheckCircle2, Mail, Eye, EyeOff } from 'lucide-react';
+import { ArrowRight, ArrowLeft, CheckCircle2, Mail, Eye, EyeOff } from 'lucide-react';
 import { AdminButton, AdminFormField, AdminInput } from '@/components/admin/ui';
+import { normalizeStoreSlug, validateStoreSlug } from '@/lib/stores/storeHelpers';
 
 export default function SuperAdminSetupPage() {
   const router = useRouter();
-  const [checking, setChecking] = useState(true);
 
   // Form states
   const [storeName, setStoreName] = useState('');
+  const [storeSlug, setStoreSlug] = useState('');
+  const [slugEdited, setSlugEdited] = useState(false);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -21,6 +23,7 @@ export default function SuperAdminSetupPage() {
   const [loading, setLoading] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<{
     storeName?: string;
+    storeSlug?: string;
     name?: string;
     email?: string;
     password?: string;
@@ -33,29 +36,17 @@ export default function SuperAdminSetupPage() {
     token?: string;
   } | null>(null);
 
-  useEffect(() => {
-    async function checkStatus() {
-      try {
-        const res = await fetch('/api/admin/setup/status');
-        const data = await res.json();
-        if (data.storeName) {
-          setStoreName(data.storeName);
-        }
-      } catch (err) {
-        console.error(err);
-      } finally {
-        setChecking(false);
-      }
-    }
-    checkStatus();
-  }, []);
-
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const newErrors: typeof fieldErrors = {};
 
     if (!storeName.trim()) {
       newErrors.storeName = 'Store Name is required.';
+    }
+
+    const slugValidation = validateStoreSlug(storeSlug || storeName);
+    if (!slugValidation.valid) {
+      newErrors.storeSlug = slugValidation.error || 'Invalid store slug.';
     }
 
     if (!name.trim()) {
@@ -92,7 +83,13 @@ export default function SuperAdminSetupPage() {
       const res = await fetch('/api/admin/setup/register', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ storeName: storeName.trim(), name, email, password }),
+        body: JSON.stringify({
+          storeName: storeName.trim(),
+          storeSlug: slugValidation.slug,
+          name,
+          email,
+          password,
+        }),
       });
 
       const data = await res.json();
@@ -101,14 +98,19 @@ export default function SuperAdminSetupPage() {
         throw new Error(data.error || 'Registration failed');
       }
 
-      // Once registered, open the admin dashboard directly
-      router.push(data.redirectTo || '/admin');
+      // Once registered, open the tenant store admin dashboard directly
+      const targetUrl =
+        data.redirectTo ||
+        (data.store?.slug ? `/admin/${data.store.slug}` : '/admin');
+      router.push(targetUrl);
       router.refresh();
     } catch (err: any) {
       setLoading(false);
       const msg = err.message || 'Setup failed';
       const lower = msg.toLowerCase();
-      if (lower.includes('email')) {
+      if (lower.includes('slug') || lower.includes('reserved')) {
+        setFieldErrors({ storeSlug: msg });
+      } else if (lower.includes('email')) {
         setFieldErrors({ email: msg });
       } else if (lower.includes('store name')) {
         setFieldErrors({ storeName: msg });
@@ -121,17 +123,6 @@ export default function SuperAdminSetupPage() {
       }
     }
   };
-
-  if (checking) {
-    return (
-      <div className="min-h-screen bg-[#F6F6F7] flex items-center justify-center p-4">
-        <div
-          className="w-8 h-8 border-2 border-t-transparent rounded-full animate-spin"
-          style={{ borderColor: 'var(--brand-secondary, #008060)', borderTopColor: 'transparent' }}
-        />
-      </div>
-    );
-  }
 
   // Verification step displayed
   if (successInfo) {
@@ -229,8 +220,32 @@ export default function SuperAdminSetupPage() {
                 value={storeName}
                 error={Boolean(fieldErrors.storeName)}
                 onChange={(e) => {
-                  setStoreName(e.target.value.slice(0, 30));
+                  const nextName = e.target.value.slice(0, 30);
+                  setStoreName(nextName);
+                  if (!slugEdited) {
+                    setStoreSlug(normalizeStoreSlug(nextName));
+                  }
                   if (fieldErrors.storeName) setFieldErrors((prev) => ({ ...prev, storeName: undefined }));
+                }}
+              />
+            </AdminFormField>
+
+            <AdminFormField
+              label="Store URL Slug"
+              required
+              helpText={!fieldErrors.storeSlug ? "Lowercase letters, numbers, and hyphens only" : undefined}
+              error={fieldErrors.storeSlug}
+            >
+              <AdminInput
+                type="text"
+                placeholder="e.g. my-store"
+                maxLength={63}
+                value={storeSlug}
+                error={Boolean(fieldErrors.storeSlug)}
+                onChange={(e) => {
+                  setSlugEdited(true);
+                  setStoreSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ''));
+                  if (fieldErrors.storeSlug) setFieldErrors((prev) => ({ ...prev, storeSlug: undefined }));
                 }}
               />
             </AdminFormField>
@@ -332,7 +347,7 @@ export default function SuperAdminSetupPage() {
           <div className="pt-1 flex items-center justify-between text-xs text-gray-500">
             <span>Already have an account?</span>
             <Link
-              href="/admin/login"
+              href="/login"
               className="font-semibold text-[var(--brand-secondary,#008060)] hover:opacity-80 flex items-center gap-1"
             >
               <span>Back to Login</span>

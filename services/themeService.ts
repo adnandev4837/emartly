@@ -95,9 +95,9 @@ export const themeService = {
   /**
    * Get or initialize the active theme and ensure default templates exist.
    */
-  async getActiveTheme() {
+  async getActiveTheme(storeId: string) {
     let theme = await prisma.theme.findFirst({
-      where: { isCurrent: true },
+      where: { storeId, isCurrent: true },
       include: {
         settings: true,
         templates: {
@@ -117,6 +117,7 @@ export const themeService = {
     if (!theme) {
       theme = await prisma.theme.create({
         data: {
+          storeId,
           name: 'Modern Luxury Dawn',
           isCurrent: true,
           settings: {
@@ -274,9 +275,9 @@ export const themeService = {
   /**
    * Fetch a specific theme by ID (ensuring default templates exist).
    */
-  async getThemeById(themeId: string) {
-    const existing = await prisma.theme.findUnique({
-      where: { id: themeId },
+  async getThemeById(storeId: string, themeId: string) {
+    const existing = await prisma.theme.findFirst({
+      where: { id: themeId, storeId },
       include: { settings: true },
     });
     if (!existing) {
@@ -306,8 +307,12 @@ export const themeService = {
   /**
    * Return full theme payload for the Theme Editor.
    */
-  async getFullThemeData(activeTemplateHandle = 'index', themeId?: string): Promise<ThemeFullPayload> {
-    const theme = themeId ? await this.getThemeById(themeId) : await this.getActiveTheme();
+  async getFullThemeData(
+    storeId: string,
+    activeTemplateHandle = 'index',
+    themeId?: string
+  ): Promise<ThemeFullPayload> {
+    const theme = themeId ? await this.getThemeById(storeId, themeId) : await this.getActiveTheme(storeId);
     const settings = theme.settings;
 
     const parsedSettings: ThemeSettingsConfig = {
@@ -412,6 +417,7 @@ export const themeService = {
 
     // Fetch custom sections library
     const customSectionsDb = await prisma.customSectionTemplate.findMany({
+      where: { storeId },
       orderBy: { createdAt: 'desc' },
     });
 
@@ -462,8 +468,8 @@ export const themeService = {
   /**
    * For backwards compatibility with standard storefront page rendering.
    */
-  async getParsedThemeData(pageType = 'home', handle?: string) {
-    const full = await this.getFullThemeData();
+  async getParsedThemeData(storeId: string, pageType = 'home', handle?: string) {
+    const full = await this.getFullThemeData(storeId);
     let template = full.templates.find((t) => t.pageType === pageType && (handle ? t.handle === handle : t.isDefault));
     if (!template) {
       template = full.templates.find((t) => t.pageType === pageType) || full.templates[0];
@@ -481,7 +487,10 @@ export const themeService = {
   /**
    * Update global theme settings
    */
-  async updateSettings(themeId: string, settingsData: Partial<ThemeSettingsConfig>) {
+  async updateSettings(storeId: string, themeId: string, settingsData: Partial<ThemeSettingsConfig>) {
+    const theme = await prisma.theme.findFirst({ where: { id: themeId, storeId }, select: { id: true } });
+    if (!theme) throw new Error('Theme not found for this store.');
+
     const updatePayload: any = {};
     if (settingsData.primaryColor) updatePayload.primaryColor = settingsData.primaryColor;
     if (settingsData.secondaryColor) updatePayload.secondaryColor = settingsData.secondaryColor;
@@ -527,12 +536,21 @@ export const themeService = {
    * Add a section to a specific page template.
    */
   async addSection(
+    storeId: string,
     themeId: string,
     templateId: string,
     sectionType: string,
     initialBlocks?: any[],
     initialSettings?: Record<string, any>
   ) {
+    const template = await prisma.pageTemplate.findFirst({
+      where: { id: templateId, themeId, theme: { storeId } },
+      select: { id: true },
+    });
+    if (!template) {
+      throw new Error('Template not found for this store.');
+    }
+
     if (['announcement-bar', 'header', 'footer'].includes(sectionType)) {
       throw new Error(`Section "${sectionType}" is a fixed layout component and cannot be added to template body.`);
     }
@@ -543,7 +561,12 @@ export const themeService = {
     if (!registryEntry) {
       // Check if it is a custom section from the library
       customTemplate = await prisma.customSectionTemplate.findUnique({
-        where: { handle: sectionType },
+        where: {
+          storeId_handle: {
+            storeId,
+            handle: sectionType,
+          },
+        },
       });
       if (customTemplate) {
         registryEntry = {
@@ -604,6 +627,7 @@ export const themeService = {
    * Update section settings, blocks, or visibility.
    */
   async updateSection(
+    storeId: string,
     sectionId: string,
     data: {
       settings?: Record<string, any>;
@@ -611,6 +635,12 @@ export const themeService = {
       isVisible?: boolean;
     }
   ) {
+    const existingSection = await prisma.themeSection.findFirst({
+      where: { id: sectionId, theme: { storeId } },
+      select: { id: true },
+    });
+    if (!existingSection) throw new Error('Section not found for this store.');
+
     const updatePayload: any = {};
     if (data.settings !== undefined) updatePayload.settings = JSON.stringify(data.settings);
     if (data.blocks !== undefined) updatePayload.blocks = JSON.stringify(data.blocks);
@@ -636,8 +666,15 @@ export const themeService = {
   /**
    * Reorder sections inside a template.
    */
-  async reorderSections(orderedIds: string[]) {
-    const transaction = orderedIds.map((id, index) =>
+  async reorderSections(storeId: string, orderedIds: string[]) {
+    const ownedSections = await prisma.themeSection.findMany({
+      where: { id: { in: orderedIds }, theme: { storeId } },
+      select: { id: true },
+    });
+    const ownedSet = new Set(ownedSections.map((s) => s.id));
+    const safeIds = orderedIds.filter((id) => ownedSet.has(id));
+
+    const transaction = safeIds.map((id, index) =>
       prisma.themeSection.update({
         where: { id },
         data: { position: index },
@@ -649,7 +686,13 @@ export const themeService = {
   /**
    * Delete section
    */
-  async deleteSection(sectionId: string) {
+  async deleteSection(storeId: string, sectionId: string) {
+    const existingSection = await prisma.themeSection.findFirst({
+      where: { id: sectionId, theme: { storeId } },
+      select: { id: true },
+    });
+    if (!existingSection) throw new Error('Section not found for this store.');
+
     return prisma.themeSection.delete({
       where: { id: sectionId },
     });
@@ -658,9 +701,9 @@ export const themeService = {
   /**
    * Duplicate section
    */
-  async duplicateSection(sectionId: string) {
-    const existing = await prisma.themeSection.findUnique({
-      where: { id: sectionId },
+  async duplicateSection(storeId: string, sectionId: string) {
+    const existing = await prisma.themeSection.findFirst({
+      where: { id: sectionId, theme: { storeId } },
     });
     if (!existing) throw new Error('Section not found');
 
@@ -692,7 +735,14 @@ export const themeService = {
   /**
    * Templates Management: Create new template
    */
-  async createTemplate(themeId: string, data: { name: string; pageType: string; handle: string; cloneFromId?: string }) {
+  async createTemplate(
+    storeId: string,
+    themeId: string,
+    data: { name: string; pageType: string; handle: string; cloneFromId?: string }
+  ) {
+    const theme = await prisma.theme.findFirst({ where: { id: themeId, storeId }, select: { id: true } });
+    if (!theme) throw new Error('Theme not found for this store.');
+
     const baseHandle = data.handle.toLowerCase().replace(/[^a-z0-9_-]/g, '-');
     
     // Create template
@@ -706,10 +756,10 @@ export const themeService = {
       },
     });
 
-    // If cloning from existing template
+    // If cloning from existing template within the store
     if (data.cloneFromId) {
       const sourceSections = await prisma.themeSection.findMany({
-        where: { templateId: data.cloneFromId },
+        where: { templateId: data.cloneFromId, theme: { storeId } },
         orderBy: { position: 'asc' },
       });
 
@@ -735,9 +785,9 @@ export const themeService = {
   /**
    * Duplicate an entire template
    */
-  async duplicateTemplate(templateId: string, newName: string) {
-    const source = await prisma.pageTemplate.findUnique({
-      where: { id: templateId },
+  async duplicateTemplate(storeId: string, templateId: string, newName: string) {
+    const source = await prisma.pageTemplate.findFirst({
+      where: { id: templateId, theme: { storeId } },
       include: { sections: { orderBy: { position: 'asc' } } },
     });
     if (!source) throw new Error('Template not found');
@@ -775,9 +825,9 @@ export const themeService = {
   /**
    * Delete template
    */
-  async deleteTemplate(templateId: string) {
-    const template = await prisma.pageTemplate.findUnique({
-      where: { id: templateId },
+  async deleteTemplate(storeId: string, templateId: string) {
+    const template = await prisma.pageTemplate.findFirst({
+      where: { id: templateId, theme: { storeId } },
     });
     if (!template) throw new Error('Template not found');
     if (template.isDefault) throw new Error('Cannot delete default template');
@@ -790,19 +840,27 @@ export const themeService = {
   /**
    * Custom Section Template Library Management
    */
-  async saveCustomSectionTemplate(data: {
-    name: string;
-    handle: string;
-    category?: string;
-    description?: string;
-    icon?: string;
-    schema: any;
-    defaultSettings: Record<string, any>;
-    defaultBlocks?: Array<Record<string, any>>;
-  }) {
+  async saveCustomSectionTemplate(
+    storeId: string,
+    data: {
+      name: string;
+      handle: string;
+      category?: string;
+      description?: string;
+      icon?: string;
+      schema: any;
+      defaultSettings: Record<string, any>;
+      defaultBlocks?: Array<Record<string, any>>;
+    }
+  ) {
     const handle = data.handle.toLowerCase().replace(/[^a-z0-9_-]/g, '-');
     return prisma.customSectionTemplate.upsert({
-      where: { handle },
+      where: {
+        storeId_handle: {
+          storeId,
+          handle,
+        },
+      },
       update: {
         name: data.name,
         category: data.category || 'Custom',
@@ -813,6 +871,7 @@ export const themeService = {
         defaultBlocks: data.defaultBlocks ? JSON.stringify(data.defaultBlocks) : null,
       },
       create: {
+        storeId,
         name: data.name,
         handle,
         category: data.category || 'Custom',
@@ -825,7 +884,13 @@ export const themeService = {
     });
   },
 
-  async deleteCustomSectionTemplate(id: string) {
+  async deleteCustomSectionTemplate(storeId: string, id: string) {
+    const existing = await prisma.customSectionTemplate.findFirst({
+      where: { id, storeId },
+      select: { id: true },
+    });
+    if (!existing) throw new Error('Custom section template not found for this store.');
+
     return prisma.customSectionTemplate.delete({
       where: { id },
     });
@@ -834,8 +899,8 @@ export const themeService = {
   /**
    * Publish Theme & Create Version Snapshot
    */
-  async publishTheme(themeId: string, versionName?: string, notes?: string) {
-    const full = await this.getFullThemeData('index', themeId);
+  async publishTheme(storeId: string, themeId: string, versionName?: string, notes?: string) {
+    const full = await this.getFullThemeData(storeId, 'index', themeId);
 
     // Create a snapshot
     const snapshot = JSON.stringify({
@@ -857,7 +922,7 @@ export const themeService = {
         },
       }),
       prisma.theme.updateMany({
-        where: { id: { not: themeId } },
+        where: { storeId, id: { not: themeId } },
         data: { isCurrent: false, isDraft: true },
       }),
       prisma.theme.update({
@@ -875,9 +940,9 @@ export const themeService = {
   /**
    * Restore Theme from Version Snapshot
    */
-  async restoreVersion(themeId: string, versionId: string) {
-    const version = await prisma.themeVersion.findUnique({
-      where: { id: versionId },
+  async restoreVersion(storeId: string, themeId: string, versionId: string) {
+    const version = await prisma.themeVersion.findFirst({
+      where: { id: versionId, themeId, theme: { storeId } },
     });
     if (!version) throw new Error('Theme version not found');
 
@@ -885,7 +950,7 @@ export const themeService = {
 
     // Apply settings
     if (snapshot.settings) {
-      await this.updateSettings(themeId, snapshot.settings);
+      await this.updateSettings(storeId, themeId, snapshot.settings);
     }
 
     // Restore templates & sections
@@ -931,9 +996,10 @@ export const themeService = {
   /**
    * List all themes (ensuring at least the active theme exists).
    */
-  async listThemes() {
-    await this.getActiveTheme();
+  async listThemes(storeId: string) {
+    await this.getActiveTheme(storeId);
     return prisma.theme.findMany({
+      where: { storeId },
       include: {
         settings: true,
         _count: {
@@ -951,12 +1017,13 @@ export const themeService = {
   /**
    * Create a new draft theme from a curated preset.
    */
-  async createThemeFromPreset(name: string, presetKey = 'dawn') {
+  async createThemeFromPreset(storeId: string, name: string, presetKey = 'dawn') {
     const preset = THEME_PRESETS.find((p) => p.key === presetKey) || THEME_PRESETS[0];
     const themeName = name.trim() || preset.name;
 
     const created = await prisma.theme.create({
       data: {
+        storeId,
         name: themeName,
         isCurrent: false,
         isDraft: true,
@@ -989,13 +1056,14 @@ export const themeService = {
   /**
    * Duplicate an existing theme (including settings, templates, and sections) as a draft.
    */
-  async duplicateTheme(sourceThemeId: string, newName?: string) {
-    const source = await this.getThemeById(sourceThemeId);
+  async duplicateTheme(storeId: string, sourceThemeId: string, newName?: string) {
+    const source = await this.getThemeById(storeId, sourceThemeId);
     const copyName = (newName || `Copy of ${source.name}`).trim();
 
     const s = source.settings;
     const duplicated = await prisma.theme.create({
       data: {
+        storeId,
         name: copyName,
         isCurrent: false,
         isDraft: true,
@@ -1063,7 +1131,9 @@ export const themeService = {
   /**
    * Rename a theme.
    */
-  async renameTheme(themeId: string, name: string) {
+  async renameTheme(storeId: string, themeId: string, name: string) {
+    const theme = await prisma.theme.findFirst({ where: { id: themeId, storeId }, select: { id: true } });
+    if (!theme) throw new Error('Theme not found');
     const trimmed = name.trim();
     if (!trimmed) throw new Error('Theme name is required');
     return prisma.theme.update({
@@ -1075,16 +1145,16 @@ export const themeService = {
   /**
    * Activate / publish a theme from the library as the live storefront theme.
    */
-  async activateTheme(themeId: string) {
-    await this.getThemeById(themeId);
-    return this.publishTheme(themeId, undefined, 'Published from Online Store Themes');
+  async activateTheme(storeId: string, themeId: string) {
+    await this.getThemeById(storeId, themeId);
+    return this.publishTheme(storeId, themeId, undefined, 'Published from Online Store Themes');
   },
 
   /**
    * Delete a draft theme from the library (cannot delete the live theme).
    */
-  async deleteTheme(themeId: string) {
-    const theme = await prisma.theme.findUnique({ where: { id: themeId } });
+  async deleteTheme(storeId: string, themeId: string) {
+    const theme = await prisma.theme.findFirst({ where: { id: themeId, storeId } });
     if (!theme) throw new Error('Theme not found');
     if (theme.isCurrent) {
       throw new Error('Cannot delete the currently published theme');
@@ -1096,8 +1166,8 @@ export const themeService = {
   /**
    * Export a theme (settings, templates, and sections) as a portable JSON bundle.
    */
-  async exportTheme(themeId: string) {
-    const theme = await this.getThemeById(themeId);
+  async exportTheme(storeId: string, themeId: string) {
+    const theme = await this.getThemeById(storeId, themeId);
     const s = theme.settings;
 
     return {
@@ -1144,7 +1214,7 @@ export const themeService = {
   /**
    * Import a theme from an exported JSON bundle as a new draft theme.
    */
-  async importTheme(payload: any, customName?: string) {
+  async importTheme(storeId: string, payload: any, customName?: string) {
     if (!payload || typeof payload !== 'object' || (!payload.settings && !Array.isArray(payload.templates))) {
       throw new Error('Invalid theme file format');
     }
@@ -1159,6 +1229,7 @@ export const themeService = {
 
     const created = await prisma.theme.create({
       data: {
+        storeId,
         name: themeName,
         isCurrent: false,
         isDraft: true,

@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import Link from 'next/link';
+import StorefrontLink from '../StorefrontLink';
 import { Trash2, ArrowRight, ShieldCheck, Tag } from 'lucide-react';
 import { useCart } from '../CartContext';
 
@@ -34,13 +34,13 @@ export default function CartItemsSection({ settings }: CartItemsProps) {
         <p className="text-sm text-gray-500 mb-8 max-w-md mx-auto">
           Explore our collection of understated daily essentials, tactile ceramics, and precision objects.
         </p>
-        <Link
+        <StorefrontLink
           href={settings.emptyCartButtonUrl || '/collections/all'}
           className="inline-flex items-center gap-2 px-8 py-3.5 bg-gray-950 text-white text-xs font-semibold uppercase tracking-wider rounded-md hover:bg-gray-800 transition-colors"
         >
           {settings.emptyCartButtonText || 'Discover Bestsellers'}
           <ArrowRight className="w-3.5 h-3.5" />
-        </Link>
+        </StorefrontLink>
       </section>
     );
   }
@@ -179,12 +179,12 @@ export default function CartItemsSection({ settings }: CartItemsProps) {
               </div>
             </div>
 
-            <Link
+            <StorefrontLink
               href="/checkout"
               className="block w-full text-center py-3.5 bg-gray-950 hover:bg-gray-800 text-white font-semibold text-xs uppercase tracking-wider rounded-md shadow-xs transition-colors"
             >
               Proceed to Checkout
-            </Link>
+            </StorefrontLink>
 
             <div className="flex items-center justify-center gap-2 text-[11px] text-gray-500 pt-1">
               <ShieldCheck className="w-4 h-4 text-emerald-600" />

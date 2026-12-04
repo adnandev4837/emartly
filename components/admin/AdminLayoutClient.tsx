@@ -7,6 +7,10 @@ import AdminSidebar from './AdminSidebar';
 import AdminHeader from './AdminHeader';
 import AdminSearchModal from './AdminSearchModal';
 import { AdminToastProvider } from './ui/AdminToast';
+import { useAdminHref, useAdminStoreSlug } from './AdminRouteContext';
+import { stripAdminStoreSlug } from '@/lib/stores/storePaths';
+import StoreAccessBlockedView from '@/components/stores/StoreAccessBlockedView';
+import type { StoreAccessResult } from '@/lib/stores/storeAccess';
 
 const AUTH_ROUTES = [
   '/admin/login',
@@ -17,16 +21,28 @@ const AUTH_ROUTES = [
   '/admin/accept-invite',
 ];
 
+export interface RestrictedShellState {
+  isRestricted: boolean;
+  access: StoreAccessResult;
+  storeName?: string | null;
+  storeSlug?: string | null;
+  planTier?: string | null;
+  trialEndsAt?: Date | string | null;
+  suspensionReason?: string | null;
+}
+
 interface AdminLayoutClientProps {
   adminName: string;
   adminEmail: string;
   adminRole: string;
+  memberRole?: string | null;
   isSuperAdmin?: boolean;
   permissions?: string[];
   storeName?: string;
   logoUrl?: string;
   orderCount?: number;
   installedAppSlugs?: string[];
+  restrictedState?: RestrictedShellState;
   children: React.ReactNode;
 }
 
@@ -34,21 +50,63 @@ export function AdminLayoutClient({
   adminName,
   adminEmail,
   adminRole,
+  memberRole = null,
   isSuperAdmin = false,
   permissions = [],
   storeName,
   logoUrl,
   orderCount,
   installedAppSlugs = [],
+  restrictedState,
   children,
 }: AdminLayoutClientProps) {
   const pathname = usePathname();
   const router = useRouter();
+  const storeSlug = useAdminStoreSlug();
+  const buildAdminHref = useAdminHref();
+  const normalizedPathname = stripAdminStoreSlug(pathname, storeSlug);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [isNavigating, setIsNavigating] = useState(false);
+  const [liveRestricted, setLiveRestricted] = useState<RestrictedShellState | undefined>(
+    restrictedState
+  );
 
-  const isAuthRoute = AUTH_ROUTES.some((route) => pathname?.startsWith(route));
+  const isAuthRoute = AUTH_ROUTES.some((route) => normalizedPathname?.startsWith(route));
+  const isRestrictedMode = Boolean(liveRestricted?.isRestricted);
+
+  useEffect(() => {
+    setLiveRestricted(restrictedState);
+  }, [restrictedState]);
+
+  // Verify access state on client-side navigations so soft Next.js routing cannot bypass restrictions
+  useEffect(() => {
+    if (isAuthRoute) return;
+    let cancelled = false;
+    fetch('/api/admin/access', { cache: 'no-store' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (cancelled || !data) return;
+        if (!data.allowed && data.access) {
+          setLiveRestricted({
+            isRestricted: true,
+            access: data.access,
+            storeName: data.store?.name || storeName,
+            storeSlug: data.store?.slug || storeSlug,
+            planTier: data.store?.planTier,
+            trialEndsAt: data.store?.trialEndsAt,
+            suspensionReason: data.store?.suspensionReason,
+          });
+        } else if (data.allowed) {
+          setLiveRestricted(undefined);
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      cancelled = true;
+    };
+  }, [pathname, isAuthRoute, storeName, storeSlug]);
 
   useEffect(() => {
     setIsNavigating(false);
@@ -110,12 +168,13 @@ export function AdminLayoutClient({
 
   useEffect(() => {
     if (isAuthRoute) {
-      router.replace('/admin');
+      router.replace(buildAdminHref('/admin'));
     }
-  }, [isAuthRoute, router]);
+  }, [isAuthRoute, router, buildAdminHref]);
 
-  // Global keydown: ⌘K or Ctrl+K to open search
+  // Global keydown: ⌘K or Ctrl+K to open search (disabled when restricted)
   useEffect(() => {
+    if (isRestrictedMode) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
         e.preventDefault();
@@ -124,11 +183,14 @@ export function AdminLayoutClient({
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, []);
+  }, [isRestrictedMode]);
 
   if (isAuthRoute) {
     return null;
   }
+
+  const isSettingsPath = normalizedPathname === '/admin/settings';
+  const blockCurrentRoute = isRestrictedMode && !isSettingsPath;
 
   return (
     <AdminToastProvider>
@@ -138,6 +200,7 @@ export function AdminLayoutClient({
           adminName={adminName}
           adminEmail={adminEmail}
           adminRole={adminRole}
+          memberRole={memberRole}
           isSuperAdmin={isSuperAdmin}
           permissions={permissions}
           isMobileOpen={mobileSidebarOpen}
@@ -146,7 +209,10 @@ export function AdminLayoutClient({
           logoUrl={logoUrl}
           orderCount={orderCount}
           installedAppSlugs={installedAppSlugs}
-          onOpenSearch={() => setSearchOpen(true)}
+          isRestrictedMode={isRestrictedMode}
+          onOpenSearch={() => {
+            if (!isRestrictedMode) setSearchOpen(true);
+          }}
         />
 
         {/* Content Container with rounded curved edges matching Shopify screenshot & gclass-dev */}
@@ -157,12 +223,27 @@ export function AdminLayoutClient({
             adminRole={adminRole}
             storeName={storeName}
             installedAppSlugs={installedAppSlugs}
+            isRestrictedMode={isRestrictedMode}
             onMobileMenuToggle={() => setMobileSidebarOpen((prev) => !prev)}
-            onOpenSearch={() => setSearchOpen(true)}
+            onOpenSearch={() => {
+              if (!isRestrictedMode) setSearchOpen(true);
+            }}
           />
           <main className="flex-1 overflow-y-auto flex flex-col relative">
             <div className="max-w-7xl w-full mx-auto p-4 sm:p-6 lg:p-8 flex-1 flex flex-col">
-              {isNavigating ? (
+              {blockCurrentRoute && liveRestricted ? (
+                <StoreAccessBlockedView
+                  mode="admin"
+                  access={liveRestricted.access}
+                  storeName={liveRestricted.storeName || storeName}
+                  storeSlug={liveRestricted.storeSlug || storeSlug}
+                  planTier={liveRestricted.planTier}
+                  trialEndsAt={liveRestricted.trialEndsAt}
+                  isSuperAdmin={isSuperAdmin}
+                  suspensionReason={liveRestricted.suspensionReason}
+                  embedded
+                />
+              ) : isNavigating ? (
                 <div className="flex-1 w-full min-h-[calc(100vh-140px)] flex items-center justify-center">
                   <Loader2
                     className="w-8 h-8 animate-spin"
@@ -177,7 +258,9 @@ export function AdminLayoutClient({
         </div>
 
         {/* Universal Global Database Search Modal */}
-        <AdminSearchModal isOpen={searchOpen} onClose={() => setSearchOpen(false)} />
+        {!isRestrictedMode && (
+          <AdminSearchModal isOpen={searchOpen} onClose={() => setSearchOpen(false)} />
+        )}
       </div>
     </AdminToastProvider>
   );

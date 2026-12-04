@@ -9,6 +9,83 @@ generator client {
 }
 
 // -------------------------------------------------------------
+// 0. STORES & MULTI-TENANT MEMBERSHIPS
+// -------------------------------------------------------------
+
+model Store {
+  id                     String                  @id @default(cuid())
+  name                   String
+  slug                   String                  @unique
+  planId                 String?
+  plan                   Plan?                   @relation(fields: [planId], references: [id], onDelete: SetNull)
+  pendingPlanId          String?
+  planTier               String                  @default("TRIAL") // FREE, TRIAL, STARTER, GROWTH, PRO
+  subscriptionStatus     String                  @default("TRIALING") // TRIALING, ACTIVE, PAST_DUE, CANCELED, EXPIRED
+  trialEndsAt            DateTime?
+  currentPeriodStart     DateTime?
+  currentPeriodEnd       DateTime?
+  preferredPaymentMethod String?                 // "CREEM_CARD" | "BANK_TRANSFER"
+  creemCustomerId        String?
+  creemSubscriptionId    String?
+  hasUsedFreePlan        Boolean                 @default(false)
+  isSuspended            Boolean                 @default(false)
+  suspensionReason       String?                 // "FREE_PLAN_EXPIRED" | "OVERDUE_INVOICE" | "PLATFORM_ADMIN"
+  invoices               StoreInvoice[]
+  paymentProofs          PaymentProof[]
+  members                StoreMember[]
+  customers              Customer[]
+  customerTags           CustomerTag[]
+  customerSegments       CustomerSegment[]
+  customerImportJobs     CustomerImportJob[]
+  customerExportJobs     CustomerExportJob[]
+  products               Product[]
+  collections            Collection[]
+  categories             Category[]
+  carts                  Cart[]
+  orders                 Order[]
+  discounts              Discount[]
+  pages                  Page[]
+  menus                  Menu[]
+  themes                 Theme[]
+  customSectionTemplates CustomSectionTemplate[]
+  mediaFolders           MediaFolder[]
+  media                  Media[]
+  storeSettings          StoreSettings?
+  taxRegions             TaxRegion[]
+  locations              Location[]
+  newsletterSubscribers  NewsletterSubscriber[]
+  auditLogs              AuditLog[]
+  shippingZones          ShippingZone[]
+  paymentMethodConfigs   PaymentMethodConfig[]
+  checkoutCustomization  CheckoutCustomization?
+  installedApps          InstalledApp[]
+  createdAt              DateTime                @default(now())
+  updatedAt              DateTime                @updatedAt
+
+  @@index([slug])
+  @@index([planId])
+  @@index([subscriptionStatus])
+  @@index([isSuspended])
+  @@index([creemSubscriptionId])
+}
+
+model StoreMember {
+  id        String   @id @default(cuid())
+  userId    String
+  storeId   String
+  role      String   @default("OWNER") // OWNER, STAFF
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  store     Store    @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([userId]) // Enforce one store per user for now; drop later for multi-store per user
+  @@unique([userId, storeId])
+  @@index([userId])
+  @@index([storeId])
+}
+
+// -------------------------------------------------------------
 // 1. ADMIN USERS & RBAC (Role-Based Access Control)
 // -------------------------------------------------------------
 
@@ -31,6 +108,7 @@ model User {
   resetPasswordToken       String?
   resetPasswordExpires     DateTime?
   lastLoginAt              DateTime?
+  storeMembers             StoreMember[]
   auditLogs                AuditLog[]
   createdAt                DateTime      @default(now())
   updatedAt                DateTime      @updatedAt
@@ -77,7 +155,9 @@ model RolePermission {
 
 model Customer {
   id                    String                     @id @default(cuid())
-  email                 String                     @unique
+  storeId               String
+  store                 Store                      @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  email                 String
   passwordHash          String?                    // Nullable for guest accounts
   firstName             String
   lastName              String
@@ -111,6 +191,8 @@ model Customer {
   createdAt             DateTime                   @default(now())
   updatedAt             DateTime                   @updatedAt
 
+  @@unique([storeId, email])
+  @@index([storeId])
   @@index([email])
   @@index([state])
   @@index([createdAt])
@@ -167,15 +249,21 @@ model CustomerActivity {
 
 model CustomerTag {
   id        String   @id @default(cuid())
-  name      String   @unique
+  storeId   String
+  store     Store    @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  name      String
   color     String?
   createdAt DateTime @default(now())
 
+  @@unique([storeId, name])
+  @@index([storeId])
   @@index([name])
 }
 
 model CustomerSegment {
   id             String   @id @default(cuid())
+  storeId        String
+  store          Store    @relation(fields: [storeId], references: [id], onDelete: Cascade)
   name           String
   description    String?
   conditionsJson String   // JSON array of safe structured conditions
@@ -183,6 +271,7 @@ model CustomerSegment {
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
+  @@index([storeId])
   @@index([name])
 }
 
@@ -204,6 +293,8 @@ model CustomerMarketingConsent {
 
 model CustomerImportJob {
   id            String   @id @default(cuid())
+  storeId       String
+  store         Store    @relation(fields: [storeId], references: [id], onDelete: Cascade)
   fileName      String
   status        String   @default("PENDING") // PENDING, PROCESSING, COMPLETED, FAILED
   totalRows     Int      @default(0)
@@ -213,15 +304,21 @@ model CustomerImportJob {
   errorsJson    String?  // JSON array of error messages
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
+
+  @@index([storeId])
 }
 
 model CustomerExportJob {
   id         String   @id @default(cuid())
+  storeId    String
+  store      Store    @relation(fields: [storeId], references: [id], onDelete: Cascade)
   format     String   @default("CSV")
   status     String   @default("COMPLETED")
   totalCount Int      @default(0)
   fileUrl    String?
   createdAt  DateTime @default(now())
+
+  @@index([storeId])
 }
 
 // -------------------------------------------------------------
@@ -230,8 +327,10 @@ model CustomerExportJob {
 
 model Product {
   id                 String              @id @default(cuid())
+  storeId            String
+  store              Store               @relation(fields: [storeId], references: [id], onDelete: Cascade)
   title              String
-  handle             String              @unique
+  handle             String
   description        String?             // Rich text HTML
   productType        String?             // e.g. "Apparel", "Footwear"
   vendor             String?
@@ -272,6 +371,8 @@ model Product {
   createdAt          DateTime            @default(now())
   updatedAt          DateTime            @updatedAt
 
+  @@unique([storeId, handle])
+  @@index([storeId])
   @@index([handle])
   @@index([status])
   @@index([productType])
@@ -339,8 +440,10 @@ model ProductOption {
 
 model Collection {
   id             String              @id @default(cuid())
+  storeId        String
+  store          Store               @relation(fields: [storeId], references: [id], onDelete: Cascade)
   title          String
-  handle         String              @unique
+  handle         String
   description    String?             // Rich text HTML
   image          String?
   isAutomated    Boolean             @default(false)
@@ -354,6 +457,8 @@ model Collection {
   createdAt      DateTime            @default(now())
   updatedAt      DateTime            @updatedAt
 
+  @@unique([storeId, handle])
+  @@index([storeId])
   @@index([handle])
 }
 
@@ -370,8 +475,10 @@ model CollectionProduct {
 
 model Category {
   id          String     @id @default(cuid())
+  storeId     String
+  store       Store      @relation(fields: [storeId], references: [id], onDelete: Cascade)
   name        String
-  handle      String     @unique
+  handle      String
   description String?
   image       String?
   parentId    String?
@@ -380,6 +487,9 @@ model Category {
   products    Product[]
   createdAt   DateTime   @default(now())
   updatedAt   DateTime   @updatedAt
+
+  @@unique([storeId, handle])
+  @@index([storeId])
 }
 
 model ProductMetafield {
@@ -416,10 +526,11 @@ model ProductRedirect {
   id          String   @id @default(cuid())
   productId   String
   product     Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
-  oldHandle   String   @unique
+  oldHandle   String
   newHandle   String
   createdAt   DateTime @default(now())
 
+  @@unique([productId, oldHandle])
   @@index([oldHandle])
 }
 
@@ -448,6 +559,8 @@ model InventoryMovement {
 
 model Cart {
   id           String     @id @default(cuid())
+  storeId      String
+  store        Store      @relation(fields: [storeId], references: [id], onDelete: Cascade)
   token        String     @unique // Unique client session cookie token
   customerId   String?
   customer     Customer?  @relation(fields: [customerId], references: [id], onDelete: SetNull)
@@ -457,6 +570,7 @@ model Cart {
   createdAt    DateTime   @default(now())
   updatedAt    DateTime   @updatedAt
 
+  @@index([storeId])
   @@index([token])
 }
 
@@ -480,7 +594,9 @@ model CartItem {
 
 model Order {
   id                String          @id @default(cuid())
-  orderNumber       String          @unique // e.g. "#1001"
+  storeId           String
+  store             Store           @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  orderNumber       String          // e.g. "#1001"
   customerId        String?
   customer          Customer?       @relation(fields: [customerId], references: [id], onDelete: SetNull)
   guestEmail        String?
@@ -520,6 +636,8 @@ model Order {
   createdAt         DateTime        @default(now())
   updatedAt         DateTime        @updatedAt
 
+  @@unique([storeId, orderNumber])
+  @@index([storeId])
   @@index([orderNumber])
   @@index([customerId])
   @@index([status])
@@ -586,12 +704,14 @@ model Shipment {
 
 model Discount {
   id                            String              @id @default(cuid())
+  storeId                       String
+  store                         Store               @relation(fields: [storeId], references: [id], onDelete: Cascade)
   title                         String
   description                   String?
   category                      String              @default("ORDER") // PRODUCT, ORDER, SHIPPING
   method                        String              @default("CODE") // CODE, AUTOMATIC
   status                        String              @default("ACTIVE") // ACTIVE, SCHEDULED, EXPIRED, DISABLED
-  code                          String?             @unique
+  code                          String?
   valueType                     String              @default("PERCENTAGE") // PERCENTAGE, FIXED_AMOUNT, FIXED_PRICE, FREE, BUY_X_GET_Y
   value                         Float               @default(0.0)
   maximumDiscountAmount         Float?
@@ -623,6 +743,8 @@ model Discount {
   createdAt                     DateTime            @default(now())
   updatedAt                     DateTime            @updatedAt
 
+  @@unique([storeId, code])
+  @@index([storeId])
   @@index([code])
   @@index([category])
   @@index([method])
@@ -701,8 +823,10 @@ model AppliedDiscount {
 
 model Page {
   id             String    @id @default(cuid())
+  storeId        String
+  store          Store     @relation(fields: [storeId], references: [id], onDelete: Cascade)
   title          String
-  handle         String    @unique
+  handle         String
   content        String    // Rich text HTML
   featuredImage  String?
   seoTitle       String?
@@ -713,6 +837,8 @@ model Page {
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @updatedAt
 
+  @@unique([storeId, handle])
+  @@index([storeId])
   @@index([handle])
 }
 
@@ -722,12 +848,16 @@ model Page {
 
 model Menu {
   id        String     @id @default(cuid())
+  storeId   String
+  store     Store      @relation(fields: [storeId], references: [id], onDelete: Cascade)
   title     String     // e.g. "Main Menu", "Footer Menu"
-  handle    String     @unique // e.g. "main-menu", "footer-menu"
+  handle    String     // e.g. "main-menu", "footer-menu"
   items     MenuItem[]
   createdAt DateTime   @default(now())
   updatedAt DateTime   @updatedAt
 
+  @@unique([storeId, handle])
+  @@index([storeId])
   @@index([handle])
 }
 
@@ -755,6 +885,8 @@ model MenuItem {
 
 model Theme {
   id          String          @id @default(cuid())
+  storeId     String
+  store       Store           @relation(fields: [storeId], references: [id], onDelete: Cascade)
   name        String          @default("Modern Dawn")
   isCurrent   Boolean         @default(true)
   isDraft     Boolean         @default(false)
@@ -764,6 +896,8 @@ model Theme {
   versions    ThemeVersion[]
   createdAt   DateTime        @default(now())
   updatedAt   DateTime        @updatedAt
+
+  @@index([storeId])
 }
 
 model PageTemplate {
@@ -804,8 +938,10 @@ model ThemeSection {
 
 model CustomSectionTemplate {
   id              String   @id @default(cuid())
+  storeId         String
+  store           Store    @relation(fields: [storeId], references: [id], onDelete: Cascade)
   name            String
-  handle          String   @unique
+  handle          String
   category        String   @default("Custom")
   description     String?
   icon            String   @default("Sparkles")
@@ -815,6 +951,8 @@ model CustomSectionTemplate {
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
 
+  @@unique([storeId, handle])
+  @@index([storeId])
   @@index([category])
 }
 
@@ -864,14 +1002,20 @@ model ThemeSettings {
 
 model MediaFolder {
   id        String   @id @default(cuid())
+  storeId   String
+  store     Store    @relation(fields: [storeId], references: [id], onDelete: Cascade)
   name      String
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
   media     Media[]
+
+  @@index([storeId])
 }
 
 model Media {
   id        String       @id @default(cuid())
+  storeId   String
+  store     Store        @relation(fields: [storeId], references: [id], onDelete: Cascade)
   fileName  String
   fileUrl   String
   fileType  String       // "image", "video", "document"
@@ -885,6 +1029,7 @@ model Media {
   createdAt DateTime     @default(now())
   updatedAt DateTime     @updatedAt
 
+  @@index([storeId])
   @@index([fileType])
   @@index([folderId])
 }
@@ -894,7 +1039,9 @@ model Media {
 // -------------------------------------------------------------
 
 model StoreSettings {
-  id                    String   @id @default("default-store-settings")
+  id                    String   @id @default(cuid())
+  storeId               String   @unique
+  store                 Store    @relation(fields: [storeId], references: [id], onDelete: Cascade)
   storeName             String   @default("Aura & Co. Luxury Goods")
   storeEmail            String   @default("support@auraandco.store")
   storePhone            String?  @default("+1 (555) 234-5678")
@@ -927,10 +1074,14 @@ model StoreSettings {
   filterSettings        String?  @default("{\"enableAvailability\":true,\"enablePrice\":true,\"enableVendor\":true,\"enableTags\":true,\"enableSort\":true,\"defaultSort\":\"featured\"}")
   
   updatedAt             DateTime @updatedAt
+
+  @@index([storeId])
 }
 
 model TaxRegion {
   id          String   @id @default(cuid())
+  storeId     String
+  store       Store    @relation(fields: [storeId], references: [id], onDelete: Cascade)
   countryCode String
   countryName String
   regionCode  String?
@@ -940,11 +1091,14 @@ model TaxRegion {
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
+  @@index([storeId])
   @@index([countryCode])
 }
 
 model Location {
   id              String           @id @default(cuid())
+  storeId         String
+  store           Store            @relation(fields: [storeId], references: [id], onDelete: Cascade)
   name            String
   address         String?
   city            String?
@@ -954,6 +1108,8 @@ model Location {
   inventoryLevels InventoryLevel[]
   createdAt       DateTime         @default(now())
   updatedAt       DateTime         @updatedAt
+
+  @@index([storeId])
 }
 
 model InventoryLevel {
@@ -977,10 +1133,14 @@ model InventoryLevel {
 
 model NewsletterSubscriber {
   id           String   @id @default(cuid())
-  email        String   @unique
+  storeId      String
+  store        Store    @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  email        String
   status       String   @default("SUBSCRIBED") // SUBSCRIBED, UNSUBSCRIBED
   subscribedAt DateTime @default(now())
 
+  @@unique([storeId, email])
+  @@index([storeId])
   @@index([email])
 }
 
@@ -990,6 +1150,8 @@ model NewsletterSubscriber {
 
 model AuditLog {
   id         String   @id @default(cuid())
+  storeId    String
+  store      Store    @relation(fields: [storeId], references: [id], onDelete: Cascade)
   userId     String?
   user       User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
   userName   String?
@@ -999,6 +1161,7 @@ model AuditLog {
   details    String?  // JSON string of changes
   createdAt  DateTime @default(now())
 
+  @@index([storeId])
   @@index([action])
   @@index([entityType])
 }
@@ -1009,12 +1172,16 @@ model AuditLog {
 
 model ShippingZone {
   id          String                 @id @default(cuid())
+  storeId     String
+  store       Store                  @relation(fields: [storeId], references: [id], onDelete: Cascade)
   name        String                 // e.g. "Domestic / United States", "Pakistan Zone", "Europe"
   isActive    Boolean                @default(true)
   locations   ShippingZoneLocation[]
   methods     ShippingMethod[]
   createdAt   DateTime               @default(now())
   updatedAt   DateTime               @updatedAt
+
+  @@index([storeId])
 }
 
 model ShippingZoneLocation {
@@ -1084,6 +1251,8 @@ model ShippingCondition {
 
 model PaymentMethodConfig {
   id                String             @id @default(cuid())
+  storeId           String
+  store             Store              @relation(fields: [storeId], references: [id], onDelete: Cascade)
   name              String             // "Credit/Debit Card", "PayPal", "Cash on Delivery (COD)", "Bank Wire Transfer"
   type              String             // "CARD", "PAYPAL", "COD", "BANK_TRANSFER", "MANUAL"
   provider          String             // "STRIPE", "PAYPAL", "COD", "BANK_TRANSFER", "CUSTOM"
@@ -1101,6 +1270,7 @@ model PaymentMethodConfig {
   createdAt         DateTime           @default(now())
   updatedAt         DateTime           @updatedAt
 
+  @@index([storeId])
   @@index([type])
   @@index([isActive])
 }
@@ -1122,7 +1292,9 @@ model PaymentCondition {
 // -------------------------------------------------------------
 
 model CheckoutCustomization {
-  id                  String   @id @default("default-checkout-settings")
+  id                  String   @id @default(cuid())
+  storeId             String   @unique
+  store               Store    @relation(fields: [storeId], references: [id], onDelete: Cascade)
   storeLogoUrl        String?
   logoWidth           Int      @default(140)
   logoAlignment       String   @default("left") // "left", "center", "right"
@@ -1140,6 +1312,8 @@ model CheckoutCustomization {
   termsText           String?
   settingsJson        String?
   updatedAt           DateTime @updatedAt
+
+  @@index([storeId])
 }
 
 // -------------------------------------------------------------
@@ -1148,10 +1322,142 @@ model CheckoutCustomization {
 
 model InstalledApp {
   id          String   @id @default(cuid())
-  appSlug     String   @unique
+  storeId     String
+  store       Store    @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  appSlug     String
   configJson  String?  @db.Text
   installedAt DateTime @default(now())
   updatedAt   DateTime @updatedAt
+
+  @@unique([storeId, appSlug])
+  @@index([storeId])
+}
+
+// -------------------------------------------------------------
+// 20. SAAS PLANS, PAYMENT CONFIG, INVOICES, PROOFS & WEBHOOKS
+// -------------------------------------------------------------
+
+model PlatformPaymentConfig {
+  id                  String   @id @default(cuid())
+  creemEnabled        Boolean  @default(true)
+  cardFeeType         String   @default("PERCENTAGE") // "PERCENTAGE" | "FIXED" | "BOTH"
+  cardFeePercent      Float    @default(2.5)
+  cardFeeFixed        Float    @default(0)
+  bankTransferEnabled Boolean  @default(true)
+  bankName            String?
+  bankAccountTitle    String?
+  bankAccountNumber   String?
+  bankIban            String?
+  bankBranchOrRouting String?
+  bankInstructions    String?  @db.Text
+  updatedAt           DateTime @updatedAt
+}
+
+model Plan {
+  id                String         @id @default(cuid())
+  name              String
+  slug              String         @unique
+  description       String?
+  billingType       String         // "FREE" | "FIXED_MONTHLY" | "PAY_AS_YOU_GO"
+  monthlyPrice      Float?
+  percentageRate    Float?
+  minimumMonthlyFee Float?
+  freeDurationValue Int?           // Used when billingType === "FREE" (e.g. 14 days or 1 month)
+  freeDurationUnit  String?        // "DAYS" | "MONTHS"
+  gracePeriodDays   Int            @default(15)
+  trialDays         Int            @default(14)
+  creemProductId    String?
+  featuresJson      String?        @db.Text
+  badgeText         String?
+  sortOrder         Int            @default(0)
+  isActive          Boolean        @default(true)
+  isFeatured        Boolean        @default(false)
+  isDefault         Boolean        @default(false)
+  stores            Store[]
+  invoices          StoreInvoice[]
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @updatedAt
+
+  @@index([billingType])
+  @@index([isActive])
+  @@index([sortOrder])
+}
+
+model StoreInvoice {
+  id                  String         @id @default(cuid())
+  storeId             String
+  store               Store          @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  planId              String?
+  plan                Plan?          @relation(fields: [planId], references: [id], onDelete: SetNull)
+  invoiceNumber       String
+  paymentMethod       String?        // "CREEM_CARD" | "BANK_TRANSFER"
+  billingType         String         // "FIXED_MONTHLY" | "PAY_AS_YOU_GO"
+  periodStart         DateTime
+  periodEnd           DateTime
+  orderVolumeTotal    Float          @default(0)
+  rateSnapshot        Float?
+  baseAmount          Float          @default(0)
+  processingFeeAmount Float          @default(0)
+  totalAmount         Float          @default(0)
+  amountDue           Float
+  amountPaid          Float          @default(0)
+  status              String         @default("PENDING") // "PENDING", "SUBMITTED", "OBJECTION", "APPROVED", "OVERDUE", "VOID"
+  creemCheckoutId     String?
+  creemSubscriptionId String?
+  objectionReason     String?        @db.Text
+  merchantStance      String?        @db.Text
+  submittedAt         DateTime?
+  reviewedById        String?
+  reviewedAt          DateTime?
+  issuedAt            DateTime       @default(now())
+  dueDate             DateTime
+  paidAt              DateTime?
+  proofs              PaymentProof[]
+  createdAt           DateTime       @default(now())
+  updatedAt           DateTime       @updatedAt
+
+  @@unique([storeId, invoiceNumber])
+  @@index([storeId, periodStart, periodEnd])
+  @@index([storeId])
+  @@index([status])
+  @@index([dueDate])
+}
+
+model PaymentProof {
+  id              String       @id @default(cuid())
+  invoiceId       String
+  invoice         StoreInvoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  storeId         String
+  store           Store        @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  proofUrl        String?
+  fileName        String?
+  mimeType        String?
+  fileSize        Int?
+  transactionRef  String?
+  merchantStance  String?      @db.Text
+  notes           String?      @db.Text
+  objectionReason String?      @db.Text
+  rejectionReason String?      @db.Text
+  status          String       @default("SUBMITTED") // "SUBMITTED", "OBJECTION", "APPROVED"
+  reviewedById    String?
+  reviewedAt      DateTime?
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+
+  @@index([storeId])
+  @@index([invoiceId])
+  @@index([status])
+}
+
+model WebhookEvent {
+  id              String    @id @default(cuid())
+  provider        String
+  externalEventId String    @unique
+  eventType       String
+  processedAt     DateTime?
+  status          String    @default("RECEIVED")
+  errorMessage    String?   @db.Text
+  createdAt       DateTime  @default(now())
 }
 
 model MetafieldDefinition {

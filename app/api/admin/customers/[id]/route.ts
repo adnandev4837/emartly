@@ -1,16 +1,16 @@
 import { NextResponse } from 'next/server';
 import { CustomerService } from '@/services/CustomerService';
-import { getAdminSession } from '@/lib/auth/session';
+import { requireStoreAuth } from '@/lib/auth/apiAuth';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(request: Request, props: { params: Promise<{ id: string }> }) {
   const params = await props.params;
   try {
-    const admin = await getAdminSession();
-    if (!admin) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    const auth = await requireStoreAuth();
+    if (auth.errorResponse) return auth.errorResponse;
 
-    const customer = await CustomerService.getById(params.id);
+    const customer = await CustomerService.getById(auth.storeId, params.id);
     if (!customer) return NextResponse.json({ error: 'Customer not found' }, { status: 404 });
 
     return NextResponse.json(customer);
@@ -22,12 +22,13 @@ export async function GET(request: Request, props: { params: Promise<{ id: strin
 export async function PUT(request: Request, props: { params: Promise<{ id: string }> }) {
   const params = await props.params;
   try {
-    const admin = await getAdminSession();
-    if (!admin) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    const auth = await requireStoreAuth();
+    if (auth.errorResponse) return auth.errorResponse;
+    const { admin, storeId } = auth;
 
     const body = await request.json();
     const actorName = admin.name || admin.email || 'Admin';
-    const updated = await CustomerService.update(params.id, body, actorName);
+    const updated = await CustomerService.update(storeId, params.id, body, actorName);
 
     return NextResponse.json({ success: true, customer: updated });
   } catch (error: any) {
@@ -39,11 +40,12 @@ export async function PUT(request: Request, props: { params: Promise<{ id: strin
 export async function DELETE(request: Request, props: { params: Promise<{ id: string }> }) {
   const params = await props.params;
   try {
-    const admin = await getAdminSession();
-    if (!admin) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    const auth = await requireStoreAuth();
+    if (auth.errorResponse) return auth.errorResponse;
+    const { admin, storeId } = auth;
 
     const actorName = admin.name || admin.email || 'Admin';
-    const result = await CustomerService.delete(params.id, actorName);
+    const result = await CustomerService.delete(storeId, params.id, actorName);
 
     return NextResponse.json(result);
   } catch (error: any) {

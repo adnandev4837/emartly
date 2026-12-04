@@ -87,7 +87,7 @@ export default function ForgotPasswordPage() {
               <AdminButton
                 variant="secondary"
                 className="w-full justify-center text-xs"
-                onClick={() => router.push('/admin/login')}
+                onClick={() => router.push('/login')}
                 icon={<ArrowLeft className="w-3.5 h-3.5" />}
               >
                 Back to Login
@@ -122,7 +122,7 @@ export default function ForgotPasswordPage() {
 
               <button
                 type="button"
-                onClick={() => router.push('/admin/login')}
+                onClick={() => router.push('/login')}
                 className="w-full text-center text-xs text-[#6d7175] hover:text-[#202223] flex items-center justify-center gap-1.5 pt-2"
               >
                 <ArrowLeft className="w-3.5 h-3.5" />

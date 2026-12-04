@@ -28,6 +28,13 @@ async function main() {
   await prisma.customer.deleteMany();
   await prisma.rolePermission.deleteMany();
   await prisma.permission.deleteMany();
+  await prisma.paymentProof.deleteMany();
+  await prisma.webhookEvent.deleteMany();
+  await prisma.storeInvoice.deleteMany();
+  await prisma.storeMember.deleteMany();
+  await prisma.store.deleteMany();
+  await prisma.plan.deleteMany();
+  await prisma.platformPaymentConfig.deleteMany();
   await prisma.user.deleteMany();
   await prisma.role.deleteMany();
   await prisma.menuItem.deleteMany();
@@ -66,7 +73,7 @@ async function main() {
   }
 
   // 3. Roles
-  const superAdminRole = await prisma.role.create({
+  const ownerRole = await prisma.role.create({
     data: {
       name: 'Owner',
       description: 'Unrestricted access to all store operations, finances, settings, and staff (Store Owner).',
@@ -86,30 +93,186 @@ async function main() {
   for (const perm of createdPermissions) {
     await prisma.rolePermission.create({
       data: {
-        roleId: superAdminRole.id,
+        roleId: ownerRole.id,
         permissionId: perm.id,
       },
     });
   }
 
-  // 4. Admin Users
+  // 4. Store Owner & Separate Platform Super Admin
   const passwordHash = await bcrypt.hash('Password123!', 10);
+  const platformPasswordHash = await bcrypt.hash('Admin123!', 10);
 
+  // Store-level Admin / Owner (`isSuperAdmin = false`, scoped to defaultStore via StoreMember)
   const adminUser = await prisma.user.create({
     data: {
       email: 'admin@ecomm.local',
       passwordHash: passwordHash,
       name: 'Elena Rostova',
-      roleId: superAdminRole.id,
+      roleId: ownerRole.id,
+      isSuperAdmin: false,
+      emailVerified: true,
+      isActive: true,
+      invitationStatus: 'ACCEPTED',
       avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&q=80',
     },
   });
 
-  console.log('👤 Admin user created: admin@ecomm.local / Password123!');
+  // Dedicated Platform Super Admin (`isSuperAdmin = true`, reserved strictly for /platform)
+  const platformAdminUser = await prisma.user.create({
+    data: {
+      email: 'admin@gmail.com',
+      passwordHash: platformPasswordHash,
+      name: 'Platform Admin',
+      roleId: ownerRole.id,
+      isSuperAdmin: true,
+      emailVerified: true,
+      isActive: true,
+      invitationStatus: 'ACCEPTED',
+    },
+  });
+
+  const freePlan = await prisma.plan.create({
+    data: {
+      name: 'Free Starter',
+      slug: 'free-starter',
+      description: 'Default complimentary starter plan with configurable duration in days or months.',
+      billingType: 'FREE',
+      monthlyPrice: 0,
+      freeDurationValue: 14,
+      freeDurationUnit: 'DAYS',
+      gracePeriodDays: 15,
+      trialDays: 0,
+      badgeText: 'Default Free',
+      isFeatured: false,
+      isDefault: true,
+      sortOrder: 0,
+      isActive: true,
+      featuresJson: JSON.stringify([
+        '14 days free full storefront & admin access',
+        'Includes theme customizer, catalog & checkout',
+        'Auto-suspends after free duration until a paid plan is selected',
+      ]),
+    },
+  });
+
+  const starterPlan = await prisma.plan.create({
+    data: {
+      name: 'Starter Monthly',
+      slug: 'starter-monthly',
+      description: 'Predictable flat monthly pricing in PKR for growing brands.',
+      billingType: 'FIXED_MONTHLY',
+      monthlyPrice: 4900,
+      gracePeriodDays: 15,
+      trialDays: 14,
+      badgeText: 'Popular',
+      isFeatured: true,
+      isDefault: false,
+      sortOrder: 1,
+      isActive: true,
+      featuresJson: JSON.stringify([
+        'Unlimited products & collections',
+        'Visual theme customizer & analytics',
+        '0% platform transaction surcharge',
+        '15-day invoice payment grace period',
+      ]),
+    },
+  });
+
+  await prisma.plan.create({
+    data: {
+      name: 'Pay As You Go',
+      slug: 'pay-as-you-go',
+      description: 'Launch with PKR 0 monthly base fee and pay 2.5% of completed order volume.',
+      billingType: 'PAY_AS_YOU_GO',
+      percentageRate: 2.5,
+      minimumMonthlyFee: 0,
+      gracePeriodDays: 15,
+      trialDays: 14,
+      badgeText: 'Zero Monthly Base',
+      isFeatured: false,
+      sortOrder: 2,
+      isActive: true,
+      featuresJson: JSON.stringify([
+        'PKR 0 fixed monthly fee',
+        '2.5% billed on non-cancelled monthly orders',
+        'Full storefront, checkout & discounts engine',
+        '15-day invoice payment grace period',
+      ]),
+    },
+  });
+
+  await prisma.plan.create({
+    data: {
+      name: 'Growth Pro',
+      slug: 'growth-pro',
+      description: 'Advanced scale tier in PKR for high-volume storefronts and teams.',
+      billingType: 'FIXED_MONTHLY',
+      monthlyPrice: 14900,
+      gracePeriodDays: 15,
+      trialDays: 14,
+      badgeText: 'Scale',
+      isFeatured: false,
+      sortOrder: 3,
+      isActive: true,
+      featuresJson: JSON.stringify([
+        'Unlimited staff accounts & custom RBAC roles',
+        'Multi-location inventory & bulk CSV tools',
+        'Priority platform support',
+        '15-day invoice payment grace period',
+      ]),
+    },
+  });
+
+  await prisma.platformPaymentConfig.create({
+    data: {
+      creemEnabled: true,
+      cardFeeType: 'PERCENTAGE',
+      cardFeePercent: 2.5,
+      cardFeeFixed: 0,
+      bankTransferEnabled: true,
+      bankName: 'Meezan Bank Limited',
+      bankAccountTitle: 'Emartilify Commerce Pvt Ltd',
+      bankAccountNumber: '0123-0104589214',
+      bankIban: 'PK36MEZN0001230104589214',
+      bankBranchOrRouting: 'Shahrah-e-Faisal Branch, Karachi',
+      bankInstructions:
+        'Transfer the exact invoice total in PKR and upload your screenshot receipt with transaction ID.',
+    },
+  });
+
+  const trialDays = Math.max(1, parseInt(process.env.STORE_TRIAL_DAYS || process.env.TRIAL_DAYS || '14', 10) || 14);
+  const trialEndsAt = new Date(Date.now() + trialDays * 24 * 60 * 60 * 1000);
+
+  const defaultStore = await prisma.store.create({
+    data: {
+      name: 'AURA LUXE',
+      slug: 'aura-luxe',
+      planId: freePlan.id,
+      planTier: 'FREE',
+      subscriptionStatus: 'TRIALING',
+      trialEndsAt,
+      hasUsedFreePlan: true,
+      isSuspended: false,
+    },
+  });
+
+  await prisma.storeMember.create({
+    data: {
+      userId: adminUser.id,
+      storeId: defaultStore.id,
+      role: 'OWNER',
+    },
+  });
+
+  console.log('👤 Store Owner created: admin@ecomm.local / Password123! (isSuperAdmin=false)');
+  console.log(`🛡️ Platform Admin created: ${platformAdminUser.email} / Admin123! (isSuperAdmin=true)`);
+  console.log(`🏪 Default store created: ${defaultStore.name} (/${defaultStore.slug}) linked to ${adminUser.email}`);
 
   // 5. Customers
   const customer1 = await prisma.customer.create({
     data: {
+      storeId: defaultStore.id,
       email: 'jane.doe@example.com',
       passwordHash: passwordHash,
       firstName: 'Jane',
@@ -141,6 +304,7 @@ async function main() {
 
   const customer2 = await prisma.customer.create({
     data: {
+      storeId: defaultStore.id,
       email: 'marcus.vance@example.com',
       passwordHash: passwordHash,
       firstName: 'Marcus',
@@ -170,6 +334,7 @@ async function main() {
   // 6. Categories
   const catLiving = await prisma.category.create({
     data: {
+      storeId: defaultStore.id,
       name: 'Living & Decor',
       handle: 'living-decor',
       description: 'Artisanal homeware, sculptural ceramics, and architectural decor.',
@@ -178,6 +343,7 @@ async function main() {
 
   const catAudio = await prisma.category.create({
     data: {
+      storeId: defaultStore.id,
       name: 'Audio & Tech',
       handle: 'audio-tech',
       description: 'Precision acoustics and minimalist tactile hardware.',
@@ -186,6 +352,7 @@ async function main() {
 
   const catApparel = await prisma.category.create({
     data: {
+      storeId: defaultStore.id,
       name: 'Apparel & Accs',
       handle: 'apparel-accessories',
       description: 'Timeless tailored pieces crafted from ethically sourced fabrics.',
@@ -392,6 +559,7 @@ async function main() {
   for (const p of productsData) {
     const product = await prisma.product.create({
       data: {
+        storeId: defaultStore.id,
         title: p.title,
         handle: p.handle,
         description: p.description,
@@ -442,6 +610,7 @@ async function main() {
   // 8. Collections
   const colBestsellers = await prisma.collection.create({
     data: {
+      storeId: defaultStore.id,
       title: 'Bestsellers',
       handle: 'bestsellers',
       description: '<p>Our most coveted and acclaimed design essentials, chosen by our global community.</p>',
@@ -453,6 +622,7 @@ async function main() {
 
   const colNewArrivals = await prisma.collection.create({
     data: {
+      storeId: defaultStore.id,
       title: 'New Arrivals',
       handle: 'new-arrivals',
       description: '<p>Fresh studio arrivals and limited seasonal editions for the discerning collector.</p>',
@@ -464,6 +634,7 @@ async function main() {
 
   const colAll = await prisma.collection.create({
     data: {
+      storeId: defaultStore.id,
       title: 'Shop All Objects',
       handle: 'all',
       description: '<p>Explore our complete catalog of precision watches, homeware, audio, and apparel.</p>',
@@ -511,6 +682,7 @@ async function main() {
   // 9. Discounts
   await prisma.discount.create({
     data: {
+      storeId: defaultStore.id,
       code: 'WELCOME10',
       title: 'New Customer Welcome',
       type: 'PERCENTAGE',
@@ -526,6 +698,7 @@ async function main() {
 
   await prisma.discount.create({
     data: {
+      storeId: defaultStore.id,
       code: 'SPRING20',
       title: 'Spring Season $20 Off',
       type: 'FIXED_AMOUNT',
@@ -541,6 +714,7 @@ async function main() {
 
   await prisma.discount.create({
     data: {
+      storeId: defaultStore.id,
       code: 'FREESHIP',
       title: 'Complimentary Express Shipping',
       type: 'FREE_SHIPPING',
@@ -555,6 +729,7 @@ async function main() {
   // 10. Sample Orders
   const sampleOrder1 = await prisma.order.create({
     data: {
+      storeId: defaultStore.id,
       orderNumber: '#1001',
       customerId: customer1.id,
       guestEmail: customer1.email,
@@ -631,6 +806,7 @@ async function main() {
 
   const sampleOrder2 = await prisma.order.create({
     data: {
+      storeId: defaultStore.id,
       orderNumber: '#1002',
       customerId: customer2.id,
       guestEmail: customer2.email,
@@ -689,6 +865,7 @@ async function main() {
   // 11. Pages & CMS
   await prisma.page.create({
     data: {
+      storeId: defaultStore.id,
       title: 'About AURA',
       handle: 'about-us',
       content: `
@@ -706,6 +883,7 @@ async function main() {
 
   await prisma.page.create({
     data: {
+      storeId: defaultStore.id,
       title: 'Contact Concierge',
       handle: 'contact',
       content: `
@@ -724,6 +902,7 @@ async function main() {
 
   await prisma.page.create({
     data: {
+      storeId: defaultStore.id,
       title: 'Shipping & Delivery Policy',
       handle: 'shipping-policy',
       content: `
@@ -738,6 +917,7 @@ async function main() {
 
   await prisma.page.create({
     data: {
+      storeId: defaultStore.id,
       title: 'Privacy & Data Protection',
       handle: 'privacy-policy',
       content: `
@@ -752,6 +932,7 @@ async function main() {
   // 12. Navigation Menus
   const mainMenu = await prisma.menu.create({
     data: {
+      storeId: defaultStore.id,
       title: 'Main Menu',
       handle: 'main-menu',
     },
@@ -770,6 +951,7 @@ async function main() {
 
   const footerMenu = await prisma.menu.create({
     data: {
+      storeId: defaultStore.id,
       title: 'Footer Legal & Support',
       handle: 'footer-menu',
     },
@@ -787,6 +969,7 @@ async function main() {
   // 13. Dynamic Theme & Sections for the Visual Customizer
   const theme = await prisma.theme.create({
     data: {
+      storeId: defaultStore.id,
       name: 'Aura Editorial Luxe',
       isCurrent: true,
       settings: {
@@ -974,7 +1157,7 @@ async function main() {
   // 14. Store Settings
   await prisma.storeSettings.create({
     data: {
-      id: 'default-store-settings',
+      storeId: defaultStore.id,
       storeName: 'AURA LUXE',
       storeEmail: 'concierge@auraluxe.store',
       storePhone: '+1 (800) 892-2872',
@@ -1010,6 +1193,7 @@ async function main() {
   await prisma.media.createMany({
     data: [
       {
+        storeId: defaultStore.id,
         fileName: 'ceramic-watch-hero.jpg',
         fileUrl: 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=1000&q=80',
         fileType: 'image',
@@ -1020,6 +1204,7 @@ async function main() {
         height: 800,
       },
       {
+        storeId: defaultStore.id,
         fileName: 'kettle-lifestyle.jpg',
         fileUrl: 'https://images.unsplash.com/photo-1544816155-12df9643f363?auto=format&fit=crop&w=1000&q=80',
         fileType: 'image',
@@ -1030,6 +1215,7 @@ async function main() {
         height: 800,
       },
       {
+        storeId: defaultStore.id,
         fileName: 'headphones-studio.jpg',
         fileUrl: 'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=1000&q=80',
         fileType: 'image',

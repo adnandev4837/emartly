@@ -1,55 +1,27 @@
-import React from 'react';
-import { themeService } from '@/services/themeService';
-import PreviewCanvasClient from '@/components/preview/PreviewCanvasClient';
+import { redirect } from 'next/navigation';
 import prisma from '@/lib/database/prisma';
+import { resolveOptionalStoreId } from '@/lib/stores/storeContext';
 
-export const revalidate = 0;
+export const dynamic = 'force-dynamic';
 
-export default async function ThemePreviewPage(
-  props: {
-    searchParams: Promise<{ template?: string; targetId?: string }>;
-  }
-) {
-  const searchParams = await props.searchParams;
-  const templateHandle = searchParams.template || 'index';
-  const fullTheme = await themeService.getFullThemeData(templateHandle);
-  const activeTemplate =
-    fullTheme.templates.find((t) => t.handle === templateHandle) ||
-    fullTheme.templates.find((t) => t.pageType === 'home') ||
-    fullTheme.templates[0];
-
-  const sections = activeTemplate?.sections || [];
-
-  // Provide mock or live sample product/collection if previewing product or collection template
-  let sampleProduct: any = null;
-  let sampleCollection: any = null;
-
-  if (activeTemplate?.pageType === 'product') {
-    sampleProduct = await prisma.product.findFirst({
-      where: { status: 'ACTIVE' },
-      include: { variants: true, images: true },
+export default async function LegacyPreviewRedirectPage(props: {
+  searchParams?: Promise<{ template?: string; targetId?: string; v?: string }>;
+}) {
+  const searchParams = props.searchParams ? await props.searchParams : {};
+  const storeId = await resolveOptionalStoreId();
+  if (storeId) {
+    const store = await prisma.store.findUnique({
+      where: { id: storeId },
+      select: { slug: true },
     });
-  } else if (activeTemplate?.pageType === 'collection') {
-    sampleCollection = await prisma.collection.findFirst({
-      where: { status: 'ACTIVE' },
-    });
+    if (store?.slug) {
+      const qs = new URLSearchParams();
+      if (searchParams.template) qs.set('template', searchParams.template);
+      if (searchParams.targetId) qs.set('targetId', searchParams.targetId);
+      if (searchParams.v) qs.set('v', searchParams.v);
+      const query = qs.toString();
+      redirect(`/${store.slug}/preview${query ? `?${query}` : ''}`);
+    }
   }
-
-  // Provide sample products for featured-collection and product grids in live preview
-  const sampleProducts = await prisma.product.findMany({
-    where: { status: 'ACTIVE' },
-    take: 8,
-    include: { variants: true, images: true },
-  });
-
-  return (
-    <PreviewCanvasClient
-      initialSections={sections}
-      initialSettings={fullTheme.settings}
-      templateHandle={templateHandle}
-      sampleProduct={sampleProduct}
-      sampleCollection={sampleCollection}
-      sampleProducts={sampleProducts}
-    />
-  );
+  redirect('/');
 }

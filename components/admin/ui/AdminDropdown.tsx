@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useRef, useEffect } from 'react';
+import { useAdminHref } from '@/components/admin/AdminRouteContext';
 
 export interface DropdownItem {
   label: React.ReactNode;
@@ -29,6 +30,7 @@ export function AdminDropdown({
   className = '',
   width = 'w-48',
 }: AdminDropdownProps) {
+  const buildAdminHref = useAdminHref();
   const [isOpen, setIsOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
@@ -95,10 +97,13 @@ export function AdminDropdown({
                 );
 
                 if (item.href) {
+                  const resolvedHref = item.href.startsWith('/admin')
+                    ? buildAdminHref(item.href)
+                    : item.href;
                   return (
                     <a
                       key={idx}
-                      href={item.href}
+                      href={resolvedHref}
                       onClick={() => setIsOpen(false)}
                       className="block"
                     >

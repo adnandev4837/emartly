@@ -24,6 +24,7 @@ import {
   ShieldCheck,
   ShoppingBag,
   Settings,
+  CreditCard,
   Bell,
   ChevronRight,
   PanelLeft,
@@ -38,11 +39,14 @@ import {
 import { checkUserHasPermission } from '@/lib/auth/permissions';
 import { APP_CATALOG, AppIconName } from '@/apps/registry';
 import { WhatsAppSvgIcon } from '@/components/storefront/WhatsAppFloatingButton';
+import { useAdminHref, useAdminStoreSlug } from '@/components/admin/AdminRouteContext';
+import { stripAdminStoreSlug } from '@/lib/stores/storePaths';
 
 export interface AdminSidebarProps {
   adminName?: string;
   adminEmail?: string;
   adminRole?: string;
+  memberRole?: string | null;
   isSuperAdmin?: boolean;
   permissions?: string[];
   isMobileOpen?: boolean;
@@ -52,6 +56,7 @@ export interface AdminSidebarProps {
   orderCount?: number;
   installedAppSlugs?: string[];
   onOpenSearch?: () => void;
+  isRestrictedMode?: boolean;
 }
 
 interface NavItem {
@@ -95,6 +100,7 @@ export default function AdminSidebar({
   adminName = 'Store Owner',
   adminEmail,
   adminRole = 'Owner',
+  memberRole = null,
   isSuperAdmin = false,
   permissions = [],
   isMobileOpen = false,
@@ -104,8 +110,12 @@ export default function AdminSidebar({
   orderCount,
   installedAppSlugs = [],
   onOpenSearch,
+  isRestrictedMode = false,
 }: AdminSidebarProps) {
   const pathname = usePathname();
+  const storeSlug = useAdminStoreSlug();
+  const buildAdminHref = useAdminHref();
+  const normalizedPath = stripAdminStoreSlug(pathname, storeSlug);
   const [collapsed, setCollapsed] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
   const scrollTimeoutRef = useRef<NodeJS.Timeout | null>(null);
@@ -163,7 +173,7 @@ export default function AdminSidebar({
     } catch (err) {
       console.error('Logout error:', err);
     } finally {
-      window.location.href = '/admin/login';
+      window.location.href = '/login';
     }
   };
 
@@ -253,7 +263,7 @@ export default function AdminSidebar({
     items.filter((item) => {
       if (!item.permission) return true;
       return checkUserHasPermission(
-        { role: adminRole, isSuperAdmin, permissions },
+        { role: adminRole, memberRole, permissions },
         item.permission
       );
     });
@@ -281,7 +291,7 @@ export default function AdminSidebar({
       {/* 1. Header: Logo + Store Name + Visit website arrow + Collapse/Expand toggle */}
       <div className="min-h-12 py-2 px-3 flex items-center justify-between gap-2 shrink-0">
         <Link
-          href="/admin"
+          href={buildAdminHref('/admin')}
           className="flex items-center gap-2 min-w-0 flex-1 hover:opacity-90 transition-opacity"
           title={displayName}
         >
@@ -297,19 +307,20 @@ export default function AdminSidebar({
           )}
         </Link>
 
-        {/* Header Right Actions: Arrow to visit website + Desktop Collapse / Mobile Close */}
+        {/* Header Right Actions */}
         <div className="flex items-center gap-0.5 shrink-0">
-          {/* Arrow to visit website (target="_blank") matching gclass-dev & shopify */}
-          <Link
-            href="/"
-            target="_blank"
-            rel="noopener noreferrer"
-            title="Visit live website"
-            aria-label="Visit live website"
-            className="p-1.5 text-[#8A8A8A] hover:text-white rounded hover:bg-[#1a1a1a] transition-colors"
-          >
-            <ArrowUpRight className="w-4 h-4" />
-          </Link>
+          {!isRestrictedMode && (
+            <Link
+              href={storeSlug ? `/${storeSlug}` : '/'}
+              target="_blank"
+              rel="noopener noreferrer"
+              title="Visit live website"
+              aria-label="Visit live website"
+              className="p-1.5 text-[#8A8A8A] hover:text-white rounded hover:bg-[#1a1a1a] transition-colors"
+            >
+              <ArrowUpRight className="w-4 h-4" />
+            </Link>
+          )}
 
           {onMobileClose ? (
             <button
@@ -334,46 +345,69 @@ export default function AdminSidebar({
         </div>
       </div>
 
-      {/* 2. In-Sidebar Search Trigger (Exact match to screenshot & gclass-dev) */}
-      <div className="px-2.5 pb-2">
-        <button
-          type="button"
-          onClick={onOpenSearch}
-          className={`flex w-full items-center gap-2 rounded-lg bg-[#141414] hover:bg-[#1f1f1f] border border-white/5 px-2.5 py-1.5 text-xs text-[#8A8A8A] transition-colors cursor-pointer group ${
-            collapsed ? 'justify-center px-0' : ''
-          }`}
-          title={collapsed ? 'Search (⌘K)' : undefined}
-        >
-          <Search className="w-3.5 h-3.5 text-[#8A8A8A] group-hover:text-white shrink-0" />
-          {!collapsed && (
-            <>
-              <span className="flex-1 text-left text-[#8A8A8A] group-hover:text-neutral-200">
-                Search
-              </span>
-              <kbd className="text-[10px] font-medium bg-[#242424] text-[#8A8A8A] px-1.5 py-0.5 rounded border border-white/5">
-                ⌘K
-              </kbd>
-            </>
-          )}
-        </button>
-      </div>
+      {/* 2. In-Sidebar Search Trigger */}
+      {!isRestrictedMode && (
+        <div className="px-2.5 pb-2">
+          <button
+            type="button"
+            onClick={onOpenSearch}
+            className={`flex w-full items-center gap-2 rounded-lg bg-[#141414] hover:bg-[#1f1f1f] border border-white/5 px-2.5 py-1.5 text-xs text-[#8A8A8A] transition-colors cursor-pointer group ${
+              collapsed ? 'justify-center px-0' : ''
+            }`}
+            title={collapsed ? 'Search (⌘K)' : undefined}
+          >
+            <Search className="w-3.5 h-3.5 text-[#8A8A8A] group-hover:text-white shrink-0" />
+            {!collapsed && (
+              <>
+                <span className="flex-1 text-left text-[#8A8A8A] group-hover:text-neutral-200">
+                  Search
+                </span>
+                <kbd className="text-[10px] font-medium bg-[#242424] text-[#8A8A8A] px-1.5 py-0.5 rounded border border-white/5">
+                  ⌘K
+                </kbd>
+              </>
+            )}
+          </button>
+        </div>
+      )}
 
       {/* 3. Navigation List */}
       <nav
         onScroll={handleNavScroll}
         className="admin-sidebar-nav flex-1 px-2 py-1 space-y-3.5 overflow-y-auto overflow-x-hidden"
       >
+        {isRestrictedMode ? (
+          <div className="space-y-2">
+            {!collapsed && (
+              <div className="mx-1 px-2.5 py-2 rounded-lg bg-rose-500/10 border border-rose-500/25 text-[11px] text-rose-200 leading-snug">
+                <strong className="block text-rose-300">Store Restricted</strong>
+                Only Plan &amp; Billing is accessible until resolved.
+              </div>
+            )}
+            <Link
+              href={buildAdminHref('/admin/settings?tab=billing')}
+              title={collapsed ? 'Plan & Billing' : undefined}
+              className={`group relative flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-[13px] font-semibold bg-[#242424] text-white transition-colors ${
+                collapsed ? 'justify-center px-0' : ''
+              }`}
+            >
+              <CreditCard className="w-4 h-4 shrink-0 text-emerald-400" />
+              {!collapsed && <span className="flex-1 truncate">Plan &amp; Billing</span>}
+            </Link>
+          </div>
+        ) : (
+          <>
         {/* Primary Links */}
         <div className="space-y-0.5">
           {visiblePrimary.map((item) => {
             const isActive = item.exact
-              ? pathname === item.href
-              : pathname?.startsWith(item.href);
+              ? normalizedPath === item.href
+              : normalizedPath?.startsWith(item.href);
 
             return (
               <Link
                 key={`${item.name}-${item.href}`}
-                href={item.href}
+                href={buildAdminHref(item.href)}
                 title={collapsed ? item.name : undefined}
                 className={`group relative flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-[13px] font-medium transition-colors ${
                   isActive
@@ -421,8 +455,8 @@ export default function AdminSidebar({
 
           {visibleSalesChannels.map((item) => {
             const isActive = item.exact
-              ? pathname === item.href
-              : pathname?.startsWith(item.href);
+              ? normalizedPath === item.href
+              : normalizedPath?.startsWith(item.href);
 
             if (item.showCustomizerActions && !collapsed) {
               return (
@@ -435,7 +469,7 @@ export default function AdminSidebar({
                   }`}
                 >
                   <Link
-                    href={item.href}
+                    href={buildAdminHref(item.href)}
                     className="flex items-center gap-2.5 flex-1 min-w-0"
                   >
                     <item.icon
@@ -448,7 +482,7 @@ export default function AdminSidebar({
 
                   <div className="flex items-center gap-1 shrink-0 ml-1.5">
                     <a
-                      href="/"
+                      href={storeSlug ? `/${storeSlug}` : '/'}
                       target="_blank"
                       rel="noopener noreferrer"
                       title="Visit storefront (new tab)"
@@ -458,7 +492,7 @@ export default function AdminSidebar({
                       <ArrowUpRight className="w-3.5 h-3.5" />
                     </a>
                     <Link
-                      href="/admin/online-store/customize"
+                      href={buildAdminHref('/admin/online-store/customize')}
                       title="Customize store"
                       className="p-1 rounded text-[#8A8A8A] hover:text-white hover:bg-[#2e2e2e] transition-colors"
                     >
@@ -472,7 +506,7 @@ export default function AdminSidebar({
             return (
               <Link
                 key={`${item.name}-${item.href}`}
-                href={item.href}
+                href={buildAdminHref(item.href)}
                 title={collapsed ? item.name : undefined}
                 className={`group relative flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-[13px] font-medium transition-colors ${
                   isActive
@@ -508,9 +542,9 @@ export default function AdminSidebar({
         <div className="space-y-0.5 pt-1">
           {!collapsed ? (
             <Link
-              href="/admin/apps"
+              href={buildAdminHref('/admin/apps')}
               className={`flex items-center justify-between px-2.5 py-1 rounded-lg text-[12px] font-medium transition-colors ${
-                pathname === '/admin/apps'
+                normalizedPath === '/admin/apps'
                   ? 'text-white bg-[#1a1a1a]'
                   : 'text-[#7d7d7d] hover:text-white'
               }`}
@@ -524,13 +558,13 @@ export default function AdminSidebar({
 
           {visibleApps.map((item) => {
             const isActive = item.exact
-              ? pathname === item.href
-              : pathname?.startsWith(item.href);
+              ? normalizedPath === item.href
+              : normalizedPath?.startsWith(item.href);
 
             return (
               <Link
                 key={`${item.name}-${item.href}`}
-                href={item.href}
+                href={buildAdminHref(item.href)}
                 title={collapsed ? item.name : undefined}
                 className={`group relative flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-[13px] font-medium transition-colors ${
                   isActive
@@ -557,29 +591,54 @@ export default function AdminSidebar({
             );
           })}
         </div>
+          </>
+        )}
       </nav>
 
-      {/* 4. Pinned Footer: Settings */}
-      <div className="border-t border-[#1a1a1a] bg-[#000000] p-2 shrink-0">
-        {/* Settings Item */}
-        <Link
-          href="/admin/settings"
-          title={collapsed ? 'Settings' : undefined}
-          className={`group relative flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-[13px] font-medium transition-colors ${
-            pathname === '/admin/settings'
-              ? 'bg-[#242424] text-white font-semibold'
-              : 'text-[#b5b5b5] hover:bg-[#141414] hover:text-white'
-          } ${collapsed ? 'justify-center px-0' : ''}`}
-        >
-          <Settings className="w-4 h-4 text-[#8A8A8A] group-hover:text-white shrink-0" />
-          {!collapsed && <span className="flex-1 truncate">Settings</span>}
+      {/* 4. Pinned Footer: Platform Admin (for superAdmin) & Settings */}
+      <div className="border-t border-[#1a1a1a] bg-[#000000] p-2 shrink-0 space-y-1">
+        {isSuperAdmin && (
+          <Link
+            href="/platform"
+            title={collapsed ? 'Platform Admin' : undefined}
+            className={`group relative flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-[13px] font-medium transition-colors ${
+              pathname?.startsWith('/platform')
+                ? 'bg-[#242424] text-white font-semibold'
+                : 'text-emerald-400/90 hover:bg-[#141414] hover:text-emerald-300'
+            } ${collapsed ? 'justify-center px-0' : ''}`}
+          >
+            <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
+            {!collapsed && <span className="flex-1 truncate">Platform Admin</span>}
 
-          {collapsed && (
-            <div className="absolute left-full ml-2 px-2.5 py-1 bg-[#1a1a1a] text-white text-[11px] font-semibold rounded-md shadow-lg pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity z-50 whitespace-nowrap border border-white/10">
-              Settings
-            </div>
-          )}
-        </Link>
+            {collapsed && (
+              <div className="absolute left-full ml-2 px-2.5 py-1 bg-[#1a1a1a] text-white text-[11px] font-semibold rounded-md shadow-lg pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity z-50 whitespace-nowrap border border-white/10">
+                Platform Admin
+              </div>
+            )}
+          </Link>
+        )}
+
+        {/* Settings Item (hidden in restricted mode since Plan & Billing is the sole nav item) */}
+        {!isRestrictedMode && (
+          <Link
+            href={buildAdminHref('/admin/settings')}
+            title={collapsed ? 'Settings' : undefined}
+            className={`group relative flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-[13px] font-medium transition-colors ${
+              normalizedPath === '/admin/settings'
+                ? 'bg-[#242424] text-white font-semibold'
+                : 'text-[#b5b5b5] hover:bg-[#141414] hover:text-white'
+            } ${collapsed ? 'justify-center px-0' : ''}`}
+          >
+            <Settings className="w-4 h-4 text-[#8A8A8A] group-hover:text-white shrink-0" />
+            {!collapsed && <span className="flex-1 truncate">Settings</span>}
+
+            {collapsed && (
+              <div className="absolute left-full ml-2 px-2.5 py-1 bg-[#1a1a1a] text-white text-[11px] font-semibold rounded-md shadow-lg pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity z-50 whitespace-nowrap border border-white/10">
+                Settings
+              </div>
+            )}
+          </Link>
+        )}
       </div>
     </div>
   );

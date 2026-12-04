@@ -1,5 +1,6 @@
 import React from 'react';
 import prisma from '@/lib/database/prisma';
+import { resolveStorefrontStoreId } from '@/lib/stores/storeContext';
 import ProductCard from '../ProductCard';
 
 interface ProductGridProps {
@@ -11,14 +12,20 @@ interface ProductGridProps {
     columnsDesktop?: number | string;
   };
   cardStyle?: any;
+  storeId?: string;
 }
 
-export default async function ProductGridSection({ settings, cardStyle }: ProductGridProps) {
+export default async function ProductGridSection({
+  settings,
+  cardStyle,
+  storeId: propStoreId,
+}: ProductGridProps) {
+  const storeId = propStoreId || (await resolveStorefrontStoreId());
   const collectionHandle = settings.collectionHandle || 'all';
   const productsToShow = Number(settings.productsToShow) || 8;
 
   const collection = await prisma.collection.findUnique({
-    where: { handle: collectionHandle },
+    where: { storeId_handle: { storeId, handle: collectionHandle } },
     include: {
       products: {
         take: productsToShow,

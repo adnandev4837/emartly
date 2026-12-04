@@ -1,14 +1,15 @@
 import { NextResponse } from 'next/server';
 import { CustomerService } from '@/services/CustomerService';
-import { getAdminSession } from '@/lib/auth/session';
+import { requireStoreAuth } from '@/lib/auth/apiAuth';
 
 export const dynamic = 'force-dynamic';
 
 export async function POST(request: Request, props: { params: Promise<{ id: string }> }) {
   const params = await props.params;
   try {
-    const admin = await getAdminSession();
-    if (!admin) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    const auth = await requireStoreAuth();
+    if (auth.errorResponse) return auth.errorResponse;
+    const { admin, storeId } = auth;
 
     const body = await request.json();
     if (!body.body || !body.body.trim()) {
@@ -16,7 +17,7 @@ export async function POST(request: Request, props: { params: Promise<{ id: stri
     }
 
     const actorName = admin.name || admin.email || 'Admin';
-    const note = await CustomerService.addNote(params.id, body.body, actorName);
+    const note = await CustomerService.addNote(storeId, params.id, body.body, actorName);
 
     return NextResponse.json({ success: true, note });
   } catch (error: any) {
@@ -26,15 +27,16 @@ export async function POST(request: Request, props: { params: Promise<{ id: stri
 
 export async function DELETE(request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const admin = await getAdminSession();
-    if (!admin) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    const auth = await requireStoreAuth();
+    if (auth.errorResponse) return auth.errorResponse;
+    const { admin, storeId } = auth;
 
     const { searchParams } = new URL(request.url);
     const noteId = searchParams.get('noteId');
     if (!noteId) return NextResponse.json({ error: 'noteId is required' }, { status: 400 });
 
     const actorName = admin.name || admin.email || 'Admin';
-    const result = await CustomerService.deleteNote(noteId, actorName);
+    const result = await CustomerService.deleteNote(storeId, noteId, actorName);
 
     return NextResponse.json(result);
   } catch (error: any) {

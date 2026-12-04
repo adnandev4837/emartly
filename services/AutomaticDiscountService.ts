@@ -9,12 +9,14 @@ export const AutomaticDiscountService = {
    * Find and compute all eligible automatic discounts for the current pricing context.
    */
   async evaluateAutomaticDiscounts(
+    storeId: string,
     context: PricingContext
   ): Promise<Array<{ discount: DiscountWithRules; calculated: CalculatedAppliedDiscount }>> {
     const now = new Date();
 
     const activeAutomaticDiscounts = await prisma.discount.findMany({
       where: {
+        storeId,
         method: 'AUTOMATIC',
         isActive: true,
         status: 'ACTIVE',

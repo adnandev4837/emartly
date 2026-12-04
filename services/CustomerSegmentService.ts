@@ -142,6 +142,7 @@ export const CustomerSegmentService = {
    * Evaluate a segment rule and return matching customers with pagination.
    */
   async evaluateSegment(
+    storeId: string,
     rule: CustomerSegmentRule,
     options?: { page?: number; limit?: number }
   ) {
@@ -149,7 +150,8 @@ export const CustomerSegmentService = {
     const limit = Math.max(1, Math.min(250, options?.limit || 50));
     const skip = (page - 1) * limit;
 
-    const where = this.buildPrismaWhereClause(rule);
+    const ruleWhere = this.buildPrismaWhereClause(rule);
+    const where = Object.keys(ruleWhere).length > 0 ? { AND: [{ storeId }, ruleWhere] } : { storeId };
 
     const [customers, total] = await Promise.all([
       prisma.customer.findMany({
@@ -185,6 +187,7 @@ export const CustomerSegmentService = {
    * Create new segment.
    */
   async createSegment(
+    storeId: string,
     name: string,
     description: string = '',
     rule: CustomerSegmentRule
@@ -193,6 +196,7 @@ export const CustomerSegmentService = {
 
     return prisma.customerSegment.create({
       data: {
+        storeId,
         name: name.trim(),
         description: description?.trim() || null,
         conditionsJson: JSON.stringify(rule),
@@ -204,12 +208,13 @@ export const CustomerSegmentService = {
    * Update existing segment.
    */
   async updateSegment(
+    storeId: string,
     id: string,
     name: string,
     description: string = '',
     rule: CustomerSegmentRule
   ) {
-    const existing = await prisma.customerSegment.findUnique({ where: { id } });
+    const existing = await prisma.customerSegment.findFirst({ where: { id, storeId } });
     if (!existing) throw new Error('Segment not found.');
 
     return prisma.customerSegment.update({
@@ -225,7 +230,10 @@ export const CustomerSegmentService = {
   /**
    * Delete segment.
    */
-  async deleteSegment(id: string) {
+  async deleteSegment(storeId: string, id: string) {
+    const existing = await prisma.customerSegment.findFirst({ where: { id, storeId }, select: { id: true } });
+    if (!existing) throw new Error('Segment not found.');
+
     await prisma.customerSegment.delete({ where: { id } });
     return { success: true };
   },
@@ -233,8 +241,9 @@ export const CustomerSegmentService = {
   /**
    * Get all segments with matching customer counts.
    */
-  async getSegments() {
+  async getSegments(storeId: string) {
     const segments = await prisma.customerSegment.findMany({
+      where: { storeId },
       orderBy: { createdAt: 'desc' },
     });
 
@@ -245,7 +254,8 @@ export const CustomerSegmentService = {
           rule = JSON.parse(seg.conditionsJson);
         } catch {}
 
-        const where = this.buildPrismaWhereClause(rule);
+        const ruleWhere = this.buildPrismaWhereClause(rule);
+        const where = Object.keys(ruleWhere).length > 0 ? { AND: [{ storeId }, ruleWhere] } : { storeId };
         const count = await prisma.customer.count({ where });
 
         return {
@@ -262,8 +272,8 @@ export const CustomerSegmentService = {
   /**
    * Get single segment with live preview.
    */
-  async getSegmentById(id: string) {
-    const segment = await prisma.customerSegment.findUnique({ where: { id } });
+  async getSegmentById(storeId: string, id: string) {
+    const segment = await prisma.customerSegment.findFirst({ where: { id, storeId } });
     if (!segment) return null;
 
     let rule: CustomerSegmentRule = { conjunction: 'AND', conditions: [] };
@@ -271,7 +281,7 @@ export const CustomerSegmentService = {
       rule = JSON.parse(segment.conditionsJson);
     } catch {}
 
-    const result = await this.evaluateSegment(rule, { limit: 10 });
+    const result = await this.evaluateSegment(storeId, rule, { limit: 10 });
 
     return {
       ...segment,

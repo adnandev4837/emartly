@@ -1,11 +1,12 @@
 import { NextResponse } from 'next/server';
 import prisma from '@/lib/database/prisma';
-import { getAdminSession } from '@/lib/auth/session';
+import { requireStoreAuth } from '@/lib/auth/apiAuth';
 
 export async function POST(request: Request) {
   try {
-    const admin = await getAdminSession();
-    if (!admin) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    const auth = await requireStoreAuth();
+    if (auth.errorResponse) return auth.errorResponse;
+    const { admin, storeId } = auth;
 
     const {
       variantId,
@@ -15,17 +16,23 @@ export async function POST(request: Request) {
       reason = 'manual_adjustment',
     } = await request.json();
 
-    const variant = await prisma.productVariant.findUnique({
-      where: { id: variantId },
+    const variant = await prisma.productVariant.findFirst({
+      where: { id: variantId, product: { storeId } },
       include: { inventoryLevels: true },
     });
     if (!variant) return NextResponse.json({ error: 'Variant not found' }, { status: 404 });
 
     let resolvedLocationId: string | null = locationId || null;
-    if (!resolvedLocationId) {
+    if (resolvedLocationId) {
+      const loc = await prisma.location.findFirst({
+        where: { id: resolvedLocationId, storeId },
+        select: { id: true },
+      });
+      if (!loc) return NextResponse.json({ error: 'Location not found for this store' }, { status: 404 });
+    } else {
       const defLoc =
-        (await prisma.location.findFirst({ where: { isDefault: true, isActive: true } })) ||
-        (await prisma.location.findFirst({ where: { isActive: true } }));
+        (await prisma.location.findFirst({ where: { storeId, isDefault: true, isActive: true } })) ||
+        (await prisma.location.findFirst({ where: { storeId, isActive: true } }));
       resolvedLocationId = defLoc?.id || null;
     }
 

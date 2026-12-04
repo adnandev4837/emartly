@@ -2,6 +2,8 @@ import { NextResponse } from 'next/server';
 import { cartService } from '@/services/cartService';
 import { cookies } from 'next/headers';
 import crypto from 'crypto';
+import { resolveStorefrontStoreId } from '@/lib/stores/storeContext';
+import { getStoreAccessForStoreId } from '@/lib/stores/storeAccess';
 
 const CART_COOKIE_NAME = 'ecomm_cart_token';
 
@@ -16,8 +18,13 @@ async function getOrGenerateCartToken(): Promise<{ token: string; isNew: boolean
 
 export async function GET() {
   try {
+    const storeId = await resolveStorefrontStoreId();
+    const { access } = await getStoreAccessForStoreId(storeId);
+    if (!access.allowed) {
+      return NextResponse.json({ error: access.message, code: access.reason }, { status: 403 });
+    }
     const { token, isNew } = await getOrGenerateCartToken();
-    const cart = await cartService.getOrCreateCart(token);
+    const cart = await cartService.getOrCreateCart(storeId, token);
 
     const res = NextResponse.json(cart);
     if (isNew) {
@@ -43,8 +50,13 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'variantId is required' }, { status: 400 });
     }
 
+    const storeId = await resolveStorefrontStoreId();
+    const { access } = await getStoreAccessForStoreId(storeId);
+    if (!access.allowed) {
+      return NextResponse.json({ error: access.message, code: access.reason }, { status: 403 });
+    }
     const { token, isNew } = await getOrGenerateCartToken();
-    const cart = await cartService.addToCart(token, variantId, quantity);
+    const cart = await cartService.addToCart(storeId, token, variantId, quantity);
 
     const res = NextResponse.json(cart);
     if (isNew) {
@@ -70,8 +82,9 @@ export async function PUT(request: Request) {
       return NextResponse.json({ error: 'variantId and quantity are required' }, { status: 400 });
     }
 
+    const storeId = await resolveStorefrontStoreId();
     const { token } = await getOrGenerateCartToken();
-    const cart = await cartService.updateQuantity(token, variantId, Number(quantity));
+    const cart = await cartService.updateQuantity(storeId, token, variantId, Number(quantity));
 
     return NextResponse.json(cart);
   } catch (error: any) {
@@ -87,8 +100,9 @@ export async function DELETE(request: Request) {
       return NextResponse.json({ error: 'variantId is required' }, { status: 400 });
     }
 
+    const storeId = await resolveStorefrontStoreId();
     const { token } = await getOrGenerateCartToken();
-    const cart = await cartService.removeItem(token, variantId);
+    const cart = await cartService.removeItem(storeId, token, variantId);
 
     return NextResponse.json(cart);
   } catch (error: any) {

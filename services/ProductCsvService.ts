@@ -98,8 +98,8 @@ export class ProductCsvService {
   /**
    * Export all or selected products to a Shopify-compatible CSV string.
    */
-  static async exportToCsv(productIds?: string[]): Promise<string> {
-    const where: any = {};
+  static async exportToCsv(storeId: string, productIds?: string[]): Promise<string> {
+    const where: any = { storeId };
     if (productIds && productIds.length > 0) {
       where.id = { in: productIds };
     }
@@ -212,6 +212,7 @@ export class ProductCsvService {
    * Import products and variants from CSV text with row-level validation and handle grouping.
    */
   static async importCsv(
+    storeId: string,
     csvText: string,
     actorName: string = 'Admin CSV Import'
   ): Promise<{
@@ -429,14 +430,20 @@ export class ProductCsvService {
           optionsConfig.push({ name: option3Name, values: Array.from(opt3Values) });
         }
 
-        // Check if product already exists by handle
+        // Check if product already exists by handle within the store
         const existing = await prisma.product.findUnique({
-          where: { handle: keyHandle },
+          where: {
+            storeId_handle: {
+              storeId,
+              handle: keyHandle,
+            },
+          },
         });
 
         if (existing) {
           // Update product
           await productService.update(
+            storeId,
             existing.id,
             {
               title,
@@ -475,7 +482,7 @@ export class ProductCsvService {
             createData.inventoryQuantity = 0;
           }
 
-          await productService.create(createData, actorName);
+          await productService.create(storeId, createData, actorName);
           importedCount++;
         }
       } catch (err: any) {

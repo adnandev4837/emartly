@@ -21,6 +21,7 @@ import {
   useAdminToast,
   RichTextEditor,
 } from '@/components/admin/ui';
+import { useAdminHref } from '@/components/admin/AdminRouteContext';
 import {
   Save,
   Trash2,
@@ -93,6 +94,7 @@ function ProductFormInner({
   onDiscardAll,
 }: ProductFormProps & { onDiscardAll: () => void }) {
   const router = useRouter();
+  const buildAdminHref = useAdminHref();
   const isEditing = Boolean(initialProduct);
 
   // Core Details
@@ -1344,7 +1346,7 @@ function ProductFormInner({
       showToast('Changes saved', 'success');
 
       if (!isEditing && result.product?.id) {
-        router.push(`/admin/products/${result.product.id}`);
+        router.push(buildAdminHref(`/admin/products/${result.product.id}`));
       } else {
         router.refresh();
       }
@@ -1366,7 +1368,7 @@ function ProductFormInner({
       if (!res.ok) throw new Error('Failed to duplicate');
       const data = await res.json();
       setDuplicateDialogOpen(false);
-      router.push(`/admin/products/${data.product.id}`);
+      router.push(buildAdminHref(`/admin/products/${data.product.id}`));
     } catch (err: any) {
       setErrorMessage(err.message || 'Duplicate failed');
       setDuplicateDialogOpen(false);
@@ -1384,7 +1386,7 @@ function ProductFormInner({
       });
       if (!res.ok) throw new Error('Failed to delete');
       setDeleteDialogOpen(false);
-      router.push('/admin/products');
+      router.push(buildAdminHref('/admin/products'));
       router.refresh();
     } catch (err: any) {
       setErrorMessage(err.message || 'Delete failed');
@@ -2199,7 +2201,7 @@ function ProductFormInner({
                                 Locations
                               </span>
                               <Link
-                                href="/admin/settings?tab=locations"
+                                href={buildAdminHref('/admin/settings?tab=locations')}
                                 className="text-[11px] font-medium text-[#005bd3] hover:underline"
                               >
                                 Manage

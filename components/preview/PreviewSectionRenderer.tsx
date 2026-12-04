@@ -2,6 +2,7 @@
 
 import React from 'react';
 import Link from 'next/link';
+import StorefrontLink from '../storefront/StorefrontLink';
 import { ThemeSectionInstance } from '@/types/theme';
 import { ArrowRight } from 'lucide-react';
 
@@ -184,13 +185,13 @@ export default function PreviewSectionRenderer({
                 </h2>
               </div>
               {section.settings.showViewAll !== false && (
-                <Link
+                <StorefrontLink
                   href="/collections/all"
                   className="mt-4 sm:mt-0 inline-flex items-center text-xs font-semibold uppercase tracking-wider text-gray-900 hover:text-gray-600 transition-colors"
                 >
                   View All Objects
                   <ArrowRight className="ml-1.5 w-3.5 h-3.5" />
-                </Link>
+                </StorefrontLink>
               )}
             </div>
 

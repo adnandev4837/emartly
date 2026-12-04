@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import Link from 'next/link';
+import StorefrontLink from '../StorefrontLink';
 
 interface HeroBannerProps {
   settings: {
@@ -74,21 +74,21 @@ export default function HeroBannerSection({ settings }: HeroBannerProps) {
         {/* Action Buttons */}
         <div className="mt-8 flex flex-wrap items-center gap-4">
           {settings.buttonText && settings.buttonUrl && (
-            <Link
+            <StorefrontLink
               href={settings.buttonUrl}
               className="px-8 py-3.5 bg-white text-gray-950 font-medium text-xs tracking-wider uppercase rounded-md hover:bg-gray-100 transition-colors shadow-lg"
             >
               {settings.buttonText}
-            </Link>
+            </StorefrontLink>
           )}
 
           {settings.secondaryButtonText && settings.secondaryButtonUrl && (
-            <Link
+            <StorefrontLink
               href={settings.secondaryButtonUrl}
               className="px-8 py-3.5 bg-white/10 hover:bg-white/20 text-white font-medium text-xs tracking-wider uppercase rounded-md backdrop-blur-xs transition-colors border border-white/30"
             >
               {settings.secondaryButtonText}
-            </Link>
+            </StorefrontLink>
           )}
         </div>
       </div>

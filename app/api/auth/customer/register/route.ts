@@ -3,10 +3,11 @@ import prisma from '@/lib/database/prisma';
 import bcrypt from 'bcryptjs';
 import { signToken } from '@/lib/auth/jwt';
 import { CUSTOMER_COOKIE_NAME } from '@/lib/auth/session';
+import { resolveStorefrontStoreId } from '@/lib/stores/storeContext';
 
 export async function POST(request: Request) {
   try {
-    const { firstName, lastName, email, password, phone } = await request.json();
+    const { firstName, lastName, email, password, phone, storeId: bodyStoreId, storeSlug } = await request.json();
 
     if (!firstName || !lastName || !email || !password) {
       return NextResponse.json(
@@ -15,9 +16,19 @@ export async function POST(request: Request) {
       );
     }
 
+    const storeId = await resolveStorefrontStoreId({
+      storeId: bodyStoreId,
+      storeSlug,
+    });
+
     const cleanEmail = email.toLowerCase().trim();
     const existing = await prisma.customer.findUnique({
-      where: { email: cleanEmail },
+      where: {
+        storeId_email: {
+          storeId,
+          email: cleanEmail,
+        },
+      },
     });
 
     if (existing && existing.passwordHash) {
@@ -41,6 +52,7 @@ export async function POST(request: Request) {
     } else {
       customer = await prisma.customer.create({
         data: {
+          storeId,
           firstName,
           lastName,
           email: cleanEmail,
@@ -53,6 +65,7 @@ export async function POST(request: Request) {
     const token = await signToken({
       userId: customer.id,
       email: customer.email,
+      storeId: customer.storeId,
       type: 'customer',
     });
 

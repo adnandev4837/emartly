@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Download, ArrowLeft, Loader2, Package } from 'lucide-react';
+import { useAdminHref } from '@/components/admin/AdminRouteContext';
 
 interface InstallAppPromptProps {
   slug: string;
@@ -17,6 +18,7 @@ export default function InstallAppPrompt({
   description,
 }: InstallAppPromptProps) {
   const router = useRouter();
+  const buildAdminHref = useAdminHref();
   const [installing, setInstalling] = useState(false);
   const [error, setError] = useState('');
 
@@ -62,7 +64,7 @@ export default function InstallAppPrompt({
 
       <div className="flex items-center justify-center gap-2.5 pt-2">
         <Link
-          href="/admin/apps"
+          href={buildAdminHref('/admin/apps')}
           className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-[#c9cccf] bg-white hover:bg-[#f6f6f7] text-xs font-medium text-[#1a1a1a] transition-colors"
         >
           <ArrowLeft className="w-3.5 h-3.5" />

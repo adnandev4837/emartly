@@ -81,7 +81,7 @@ function AcceptInviteContent() {
               <AdminButton
                 variant="primary"
                 className="w-full justify-center"
-                onClick={() => router.push('/admin/login')}
+                onClick={() => router.push('/login')}
                 iconRight={<ArrowRight className="w-4 h-4" />}
               >
                 Log In to Admin Panel

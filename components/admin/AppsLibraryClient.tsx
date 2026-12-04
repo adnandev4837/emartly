@@ -16,6 +16,7 @@ import {
   BadgeCheck,
 } from 'lucide-react';
 import { AdminEmptyState } from '@/components/admin/ui';
+import { useAdminHref } from '@/components/admin/AdminRouteContext';
 import { APP_CATALOG, AppDefinition, AppIconName } from '@/apps/registry';
 import { WhatsAppSvgIcon } from '@/components/storefront/WhatsAppFloatingButton';
 
@@ -82,6 +83,7 @@ function AppIcon({
 export default function AppsLibraryClient({
   installedSlugs,
 }: AppsLibraryClientProps) {
+  const buildAdminHref = useAdminHref();
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
   const [search, setSearch] = useState('');
 
@@ -127,7 +129,7 @@ export default function AppsLibraryClient({
     return (
       <Link
         key={app.slug}
-        href={`/admin/apps/store/${app.slug}`}
+        href={buildAdminHref(`/admin/apps/store/${app.slug}`)}
         className="group rounded-2xl border border-[#e5e7eb] bg-white hover:border-[#d1d5db] hover:shadow-[0_6px_20px_rgba(0,0,0,0.05)] hover:-translate-y-0.5 p-5 flex flex-col justify-between gap-4 transition-all duration-150"
       >
         <div className="space-y-3">

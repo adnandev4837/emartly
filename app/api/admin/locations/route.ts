@@ -1,13 +1,13 @@
 import { NextResponse } from 'next/server';
 import { settingsService } from '@/services/settingsService';
-import { getAdminSession } from '@/lib/auth/session';
+import { requireStoreAuth } from '@/lib/auth/apiAuth';
 
 export async function GET() {
   try {
-    const admin = await getAdminSession();
-    if (!admin) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    const auth = await requireStoreAuth();
+    if (auth.errorResponse) return auth.errorResponse;
 
-    const locations = await settingsService.getLocations();
+    const locations = await settingsService.getLocations(auth.storeId);
     return NextResponse.json(locations);
   } catch (error: any) {
     return NextResponse.json(
@@ -19,15 +19,15 @@ export async function GET() {
 
 export async function POST(request: Request) {
   try {
-    const admin = await getAdminSession();
-    if (!admin) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    const auth = await requireStoreAuth();
+    if (auth.errorResponse) return auth.errorResponse;
 
     const body = await request.json();
     if (!body.name || !String(body.name).trim()) {
       return NextResponse.json({ error: 'Location name is required' }, { status: 400 });
     }
 
-    const location = await settingsService.createLocation({
+    const location = await settingsService.createLocation(auth.storeId, {
       name: String(body.name),
       address: body.address ?? null,
       city: body.city ?? null,
@@ -47,15 +47,15 @@ export async function POST(request: Request) {
 
 export async function PUT(request: Request) {
   try {
-    const admin = await getAdminSession();
-    if (!admin) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    const auth = await requireStoreAuth();
+    if (auth.errorResponse) return auth.errorResponse;
 
     const body = await request.json();
     if (!body.id) {
       return NextResponse.json({ error: 'Location id is required' }, { status: 400 });
     }
 
-    const location = await settingsService.updateLocation(String(body.id), {
+    const location = await settingsService.updateLocation(auth.storeId, String(body.id), {
       name: body.name,
       address: body.address,
       city: body.city,
@@ -75,8 +75,8 @@ export async function PUT(request: Request) {
 
 export async function DELETE(request: Request) {
   try {
-    const admin = await getAdminSession();
-    if (!admin) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    const auth = await requireStoreAuth();
+    if (auth.errorResponse) return auth.errorResponse;
 
     const { searchParams } = new URL(request.url);
     const id = searchParams.get('id');
@@ -84,7 +84,7 @@ export async function DELETE(request: Request) {
       return NextResponse.json({ error: 'Location id is required' }, { status: 400 });
     }
 
-    await settingsService.deleteLocation(id);
+    await settingsService.deleteLocation(auth.storeId, id);
     return NextResponse.json({ success: true });
   } catch (error: any) {
     return NextResponse.json(

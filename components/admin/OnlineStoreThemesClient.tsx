@@ -29,6 +29,7 @@ import {
   AdminDropdown,
 } from '@/components/admin/ui';
 import type { ThemePresetDefinition } from '@/services/themeService';
+import { useAdminHref, useAdminStoreSlug } from '@/components/admin/AdminRouteContext';
 
 export interface ThemeLibraryItem {
   id: string;
@@ -93,6 +94,8 @@ export default function OnlineStoreThemesClient({
   initialThemes,
   presets,
 }: OnlineStoreThemesClientProps) {
+  const storeSlug = useAdminStoreSlug();
+  const buildAdminHref = useAdminHref();
   const router = useRouter();
   const [themes, setThemes] = useState<ThemeLibraryItem[]>(initialThemes);
 
@@ -491,7 +494,7 @@ export default function OnlineStoreThemesClient({
 
               <div className="flex flex-wrap items-center gap-2.5 pt-2 border-t border-[#f1f2f4]">
                 <Link
-                  href={`/admin/online-store/customize?themeId=${currentTheme.id}`}
+                  href={buildAdminHref(`/admin/online-store/customize?themeId=${currentTheme.id}`)}
                   className="inline-flex items-center gap-1.5 px-4 py-2 bg-[var(--brand-primary,#1a1a1a)] hover:opacity-90 text-white rounded-xl text-xs font-semibold shadow-xs transition-all"
                 >
                   <Paintbrush className="w-3.5 h-3.5" />
@@ -499,7 +502,7 @@ export default function OnlineStoreThemesClient({
                 </Link>
 
                 <Link
-                  href="/"
+                  href={storeSlug ? `/${storeSlug}` : '/'}
                   target="_blank"
                   className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#202223] bg-white border border-[#c9cccf] rounded-xl hover:bg-[#f6f6f7] transition-colors shadow-2xs"
                 >
@@ -660,7 +663,7 @@ export default function OnlineStoreThemesClient({
                   </button>
 
                   <Link
-                    href={`/admin/online-store/customize?themeId=${theme.id}`}
+                    href={buildAdminHref(`/admin/online-store/customize?themeId=${theme.id}`)}
                     className="inline-flex items-center gap-1.5 px-3.5 h-8 text-xs font-semibold text-white bg-[var(--brand-primary,#1a1a1a)] hover:opacity-90 rounded-lg transition-all shadow-2xs"
                   >
                     <span>Customize</span>

@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import Link from 'next/link';
+import StorefrontLink from '../StorefrontLink';
 import { ArrowRight, Sparkles } from 'lucide-react';
 
 interface PromotionalBannerProps {
@@ -42,13 +42,13 @@ export default function PromotionalBannerSection({ settings }: PromotionalBanner
         </div>
 
         {settings.buttonText && settings.buttonUrl && (
-          <Link
+          <StorefrontLink
             href={settings.buttonUrl}
             className="px-8 py-3.5 bg-white text-gray-900 rounded-full text-xs font-semibold uppercase tracking-wider hover:bg-gray-100 transition-colors shadow-md flex items-center gap-2 flex-shrink-0"
           >
             {settings.buttonText}
             <ArrowRight className="w-3.5 h-3.5" />
-          </Link>
+          </StorefrontLink>
         )}
       </div>
     </section>

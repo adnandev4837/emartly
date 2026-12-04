@@ -25,9 +25,10 @@ export interface CreateMethodInput {
 }
 
 export const shippingService = {
-  // Fetch all zones with locations and methods
-  async getAllZones() {
+  // Fetch all zones with locations and methods for a store
+  async getAllZones(storeId: string) {
     return prisma.shippingZone.findMany({
+      where: { storeId },
       include: {
         locations: true,
         methods: {
@@ -42,9 +43,9 @@ export const shippingService = {
     });
   },
 
-  async getZoneById(id: string) {
-    return prisma.shippingZone.findUnique({
-      where: { id },
+  async getZoneById(storeId: string, id: string) {
+    return prisma.shippingZone.findFirst({
+      where: { id, storeId },
       include: {
         locations: true,
         methods: {
@@ -58,8 +59,7 @@ export const shippingService = {
     });
   },
 
-  async createZone(data: CreateZoneInput) {
-    // Validate that no requested country is already assigned to an existing shipping zone
+  async createZone(storeId: string, data: CreateZoneInput) {
     const requestedCodes = data.locations
       .map((loc) => loc.countryCode.toUpperCase())
       .filter((c) => c !== '*');
@@ -68,6 +68,7 @@ export const shippingService = {
       const conflict = await prisma.shippingZoneLocation.findFirst({
         where: {
           countryCode: { in: requestedCodes },
+          zone: { storeId },
         },
         include: { zone: true },
       });
@@ -81,6 +82,7 @@ export const shippingService = {
 
     return prisma.shippingZone.create({
       data: {
+        storeId,
         name: data.name,
         isActive: data.isActive ?? true,
         locations: {
@@ -100,7 +102,15 @@ export const shippingService = {
     });
   },
 
-  async updateZone(id: string, data: Partial<CreateZoneInput>) {
+  async updateZone(storeId: string, id: string, data: Partial<CreateZoneInput>) {
+    const existingZone = await prisma.shippingZone.findFirst({
+      where: { id, storeId },
+      select: { id: true },
+    });
+    if (!existingZone) {
+      throw new Error('Shipping zone not found for this store.');
+    }
+
     const updateData: any = {};
     if (data.name !== undefined) updateData.name = data.name;
     if (data.isActive !== undefined) updateData.isActive = data.isActive;
@@ -114,6 +124,7 @@ export const shippingService = {
         const conflict = await prisma.shippingZoneLocation.findFirst({
           where: {
             zoneId: { not: id },
+            zone: { storeId },
             countryCode: { in: requestedCodes },
           },
           include: { zone: true },
@@ -127,7 +138,7 @@ export const shippingService = {
       }
     }
 
-    const zone = await prisma.shippingZone.update({
+    await prisma.shippingZone.update({
       where: { id },
       data: updateData,
     });
@@ -148,17 +159,33 @@ export const shippingService = {
       });
     }
 
-    return this.getZoneById(id);
+    return this.getZoneById(storeId, id);
   },
 
-  async deleteZone(id: string) {
+  async deleteZone(storeId: string, id: string) {
+    const existingZone = await prisma.shippingZone.findFirst({
+      where: { id, storeId },
+      select: { id: true },
+    });
+    if (!existingZone) {
+      throw new Error('Shipping zone not found for this store.');
+    }
+
     return prisma.shippingZone.delete({
       where: { id },
     });
   },
 
   // Methods
-  async createMethod(data: CreateMethodInput) {
+  async createMethod(storeId: string, data: CreateMethodInput) {
+    const zone = await prisma.shippingZone.findFirst({
+      where: { id: data.zoneId, storeId },
+      select: { id: true },
+    });
+    if (!zone) {
+      throw new Error('Shipping zone not found for this store.');
+    }
+
     const count = await prisma.shippingMethod.count({
       where: { zoneId: data.zoneId },
     });
@@ -196,7 +223,15 @@ export const shippingService = {
     });
   },
 
-  async updateMethod(id: string, data: Partial<CreateMethodInput>) {
+  async updateMethod(storeId: string, id: string, data: Partial<CreateMethodInput>) {
+    const existingMethod = await prisma.shippingMethod.findFirst({
+      where: { id, zone: { storeId } },
+      select: { id: true },
+    });
+    if (!existingMethod) {
+      throw new Error('Shipping method not found for this store.');
+    }
+
     const updateData: any = { ...data };
     delete updateData.zoneId;
     if (data.price !== undefined) updateData.price = Number(data.price);
@@ -225,24 +260,35 @@ export const shippingService = {
     });
   },
 
-  async deleteMethod(id: string) {
+  async deleteMethod(storeId: string, id: string) {
+    const existingMethod = await prisma.shippingMethod.findFirst({
+      where: { id, zone: { storeId } },
+      select: { id: true },
+    });
+    if (!existingMethod) {
+      throw new Error('Shipping method not found for this store.');
+    }
+
     return prisma.shippingMethod.delete({
       where: { id },
     });
   },
 
   // Customer Checkout Calculation: Determine eligible shipping methods
-  async getEligibleShippingMethods(params: {
-    countryCode: string;
-    subtotal: number;
-    weightKg?: number;
-  }) {
+  async getEligibleShippingMethods(
+    storeId: string,
+    params: {
+      countryCode: string;
+      subtotal: number;
+      weightKg?: number;
+    }
+  ) {
     const code = (params.countryCode || 'US').toUpperCase();
     const subtotal = Number(params.subtotal) || 0;
 
-    // 1. Look for an explicit zone configured for this exact country (no wildcard / rest of world)
     const explicitZone = await prisma.shippingZone.findFirst({
       where: {
+        storeId,
         locations: {
           some: { countryCode: code },
         },
@@ -255,18 +301,15 @@ export const shippingService = {
       },
     });
 
-    // Only countries explicitly included in an active zone are eligible
     if (!explicitZone || !explicitZone.isActive || !explicitZone.methods || explicitZone.methods.length === 0) {
       return [];
     }
 
     const matchedZone = explicitZone;
 
-    // Fetch store-wide automated free shipping threshold if configured
-    const storeSettings = await prisma.storeSettings.findFirst();
+    const storeSettings = await prisma.storeSettings.findUnique({ where: { storeId } });
     const freeShippingThreshold = storeSettings?.freeShippingThreshold ? Number(storeSettings.freeShippingThreshold) : null;
 
-    // 3. Filter and compute eligible methods based on subtotal & conditions
     const eligible = matchedZone.methods
       .filter((method: any) => {
         const methodMin =
@@ -283,14 +326,11 @@ export const shippingService = {
             ? Number(method.maxOrderValue)
             : null;
 
-        // 1. Check method-level minimum order subtotal requirement
         if (methodMin !== null) {
           if (subtotal < methodMin) {
             return false;
           }
         } else if (method.type === 'FREE_SHIPPING') {
-          // If no specific minOrderValue is configured on this FREE_SHIPPING method,
-          // check if store has a store-wide freeShippingThreshold
           if (
             freeShippingThreshold !== null &&
             !isNaN(freeShippingThreshold) &&
@@ -302,7 +342,6 @@ export const shippingService = {
           }
         }
 
-        // 2. Check method-level maximum order subtotal limit
         if (methodMax !== null) {
           if (subtotal > methodMax) {
             return false;
@@ -342,10 +381,10 @@ export const shippingService = {
     return eligible;
   },
 
-  // Return all unique countries configured across active shipping zones
-  async getActiveShippingCountries() {
+  // Return all unique countries configured across active shipping zones for a store
+  async getActiveShippingCountries(storeId: string) {
     const activeZones = await prisma.shippingZone.findMany({
-      where: { isActive: true },
+      where: { storeId, isActive: true },
       include: {
         locations: true,
       },

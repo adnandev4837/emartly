@@ -1,6 +1,7 @@
 import React from 'react';
 import { notFound, redirect } from 'next/navigation';
 import { getAdminSession } from '@/lib/auth/session';
+import { resolveAdminStoreId } from '@/lib/stores/storeContext';
 import prisma from '@/lib/database/prisma';
 import { getAppBySlug } from '@/apps/registry';
 import AppStoreListingClient from '@/components/admin/AppStoreListingClient';
@@ -14,6 +15,7 @@ export default async function AdminAppStoreDetailPage({
 }) {
   const admin = await getAdminSession();
   if (!admin) redirect('/admin/login');
+  const storeId = await resolveAdminStoreId(admin);
 
   const { slug } = await params;
   const appDef = getAppBySlug(slug);
@@ -22,7 +24,7 @@ export default async function AdminAppStoreDetailPage({
   }
 
   const installedRecord = await prisma.installedApp.findUnique({
-    where: { appSlug: slug },
+    where: { storeId_appSlug: { storeId, appSlug: slug } },
     select: { id: true },
   });
 

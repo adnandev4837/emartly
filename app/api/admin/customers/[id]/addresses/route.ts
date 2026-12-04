@@ -1,14 +1,15 @@
 import { NextResponse } from 'next/server';
 import { CustomerAddressService } from '@/services/CustomerAddressService';
-import { getAdminSession } from '@/lib/auth/session';
+import { requireStoreAuth } from '@/lib/auth/apiAuth';
 
 export const dynamic = 'force-dynamic';
 
 export async function POST(request: Request, props: { params: Promise<{ id: string }> }) {
   const params = await props.params;
   try {
-    const admin = await getAdminSession();
-    if (!admin) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    const auth = await requireStoreAuth();
+    if (auth.errorResponse) return auth.errorResponse;
+    const { admin, storeId } = auth;
 
     const body = await request.json();
     if (!body.address1 || !body.city || !body.firstName || !body.lastName) {
@@ -16,7 +17,7 @@ export async function POST(request: Request, props: { params: Promise<{ id: stri
     }
 
     const actorName = admin.name || admin.email || 'Admin';
-    const address = await CustomerAddressService.addAddress(params.id, body, actorName);
+    const address = await CustomerAddressService.addAddress(storeId, params.id, body, actorName);
 
     return NextResponse.json({ success: true, address });
   } catch (error: any) {
@@ -26,8 +27,9 @@ export async function POST(request: Request, props: { params: Promise<{ id: stri
 
 export async function PUT(request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const admin = await getAdminSession();
-    if (!admin) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    const auth = await requireStoreAuth();
+    if (auth.errorResponse) return auth.errorResponse;
+    const { admin, storeId } = auth;
 
     const body = await request.json();
     const { addressId, action, type, ...addressData } = body;
@@ -37,11 +39,11 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
     const actorName = admin.name || admin.email || 'Admin';
 
     if (action === 'setDefault') {
-      const updated = await CustomerAddressService.setDefault(addressId, type || 'shipping', actorName);
+      const updated = await CustomerAddressService.setDefault(storeId, addressId, type || 'shipping', actorName);
       return NextResponse.json({ success: true, address: updated });
     }
 
-    const updated = await CustomerAddressService.updateAddress(addressId, addressData, actorName);
+    const updated = await CustomerAddressService.updateAddress(storeId, addressId, addressData, actorName);
     return NextResponse.json({ success: true, address: updated });
   } catch (error: any) {
     return NextResponse.json({ error: error.message || 'Failed to update address' }, { status: 500 });
@@ -50,15 +52,16 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
 
 export async function DELETE(request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const admin = await getAdminSession();
-    if (!admin) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    const auth = await requireStoreAuth();
+    if (auth.errorResponse) return auth.errorResponse;
+    const { admin, storeId } = auth;
 
     const { searchParams } = new URL(request.url);
     const addressId = searchParams.get('addressId');
     if (!addressId) return NextResponse.json({ error: 'addressId is required' }, { status: 400 });
 
     const actorName = admin.name || admin.email || 'Admin';
-    const result = await CustomerAddressService.deleteAddress(addressId, actorName);
+    const result = await CustomerAddressService.deleteAddress(storeId, addressId, actorName);
 
     return NextResponse.json(result);
   } catch (error: any) {

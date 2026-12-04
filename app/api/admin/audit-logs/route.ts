@@ -1,20 +1,15 @@
 import { NextResponse } from 'next/server';
-import { getAdminSession } from '@/lib/auth/session';
-import { checkUserHasPermission } from '@/lib/auth/permissions';
+import { requireStoreAuth } from '@/lib/auth/apiAuth';
 import { auditLogService } from '@/services/auditLogService';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET() {
   try {
-    const admin = await getAdminSession();
-    if (!admin) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    const auth = await requireStoreAuth('audit_logs:view');
+    if (auth.errorResponse) return auth.errorResponse;
 
-    if (!checkUserHasPermission(admin, 'audit_logs:view')) {
-      return NextResponse.json({ error: 'Forbidden: Insufficient permissions' }, { status: 403 });
-    }
-
-    const logs = await auditLogService.getRecentLogs(50);
+    const logs = await auditLogService.getRecentLogs(auth.storeId, 50);
 
     return NextResponse.json({ success: true, logs });
   } catch (error: any) {

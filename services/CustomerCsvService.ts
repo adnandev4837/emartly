@@ -88,8 +88,8 @@ export class CustomerCsvService {
   /**
    * Export customers to Shopify-compatible CSV format.
    */
-  static async exportToCsv(params?: { customerIds?: string[]; where?: any }): Promise<string> {
-    const where: any = params?.where || {};
+  static async exportToCsv(storeId: string, params?: { customerIds?: string[]; where?: any }): Promise<string> {
+    const where: any = { ...(params?.where || {}), storeId };
     if (params?.customerIds && params.customerIds.length > 0) {
       where.id = { in: params.customerIds };
     }
@@ -160,6 +160,7 @@ export class CustomerCsvService {
    * Import customers from Shopify-compatible CSV format.
    */
   static async importFromCsv(
+    storeId: string,
     csvText: string,
     actorName: string = 'Admin CSV Import'
   ): Promise<{
@@ -258,7 +259,7 @@ export class CustomerCsvService {
 
       try {
         const existing = await prisma.customer.findUnique({
-          where: { email },
+          where: { storeId_email: { storeId, email } },
           include: { addresses: true },
         });
 
@@ -334,6 +335,7 @@ export class CustomerCsvService {
             : [];
 
           await CustomerService.create(
+            storeId,
             {
               firstName,
               lastName,

@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { ArrowLeft, ChevronDown } from 'lucide-react';
 import { AdminSaveBar, AdminConfirmDialog, useAdminToast } from '@/components/admin/ui';
+import { useAdminHref } from '@/components/admin/AdminRouteContext';
 import { getPageStarterTemplates } from '@/lib/legal-templates';
 
 interface PageFormProps {
@@ -19,6 +20,7 @@ export default function PageForm({
   storeEmail = 'support@example.com',
 }: PageFormProps) {
   const router = useRouter();
+  const buildAdminHref = useAdminHref();
   const { showToast } = useAdminToast();
   const isEditing = Boolean(initialPage);
   const starterTemplates = getPageStarterTemplates(storeName, storeEmail);
@@ -88,7 +90,7 @@ export default function PageForm({
       }
 
       showToast(isEditing ? 'Changes saved' : 'Page created', 'success');
-      router.push('/admin/pages');
+      router.push(buildAdminHref('/admin/pages'));
       router.refresh();
     } catch (err: any) {
       setError(err.message || 'Error saving page');
@@ -109,7 +111,7 @@ export default function PageForm({
       await fetch(`/api/admin/pages/${initialPage.id}`, { method: 'DELETE' });
       setDeleteDialogOpen(false);
       showToast('Page deleted', 'delete');
-      router.push('/admin/pages');
+      router.push(buildAdminHref('/admin/pages'));
       router.refresh();
     } catch (e) {
       setDeleteDialogOpen(false);
@@ -131,7 +133,7 @@ export default function PageForm({
       <div className="flex items-center justify-between pb-4 border-b border-gray-200">
         <div className="flex items-center gap-3">
           <Link
-            href="/admin/pages"
+            href={buildAdminHref('/admin/pages')}
             className="p-2 text-gray-500 hover:text-gray-900 rounded-lg hover:bg-gray-100 transition-colors"
           >
             <ArrowLeft className="w-5 h-5" />

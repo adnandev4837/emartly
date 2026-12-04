@@ -1,13 +1,11 @@
 import { NextResponse } from 'next/server';
-import { getAdminSession } from '@/lib/auth/session';
+import { requireStoreAuth } from '@/lib/auth/apiAuth';
 import { themeService } from '@/services/themeService';
 
 export async function POST(request: Request) {
   try {
-    const admin = await getAdminSession();
-    if (!admin) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
+    const auth = await requireStoreAuth();
+    if (auth.errorResponse) return auth.errorResponse;
 
     const body = await request.json();
     const { themeData, name } = body;
@@ -16,7 +14,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Theme data is required' }, { status: 400 });
     }
 
-    const theme = await themeService.importTheme(themeData, name);
+    const theme = await themeService.importTheme(auth.storeId, themeData, name);
     return NextResponse.json({ success: true, theme }, { status: 201 });
   } catch (error: any) {
     return NextResponse.json(

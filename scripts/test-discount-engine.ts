@@ -35,6 +35,7 @@ async function runAllTests() {
   if (!sampleProduct || sampleProduct.variants.length === 0) {
     throw new Error('No products found in DB for testing.');
   }
+  const storeId = sampleProduct.storeId;
 
   const sampleVariant = sampleProduct.variants[0];
   const unitPrice = sampleVariant.price || 50;
@@ -55,7 +56,7 @@ async function runAllTests() {
     // -------------------------------------------------------------
     // Test 1: Percentage Product Discount
     // -------------------------------------------------------------
-    const disc1 = await discountService.create({
+    const disc1 = await discountService.create(storeId, {
       title: 'TEST 1: 20% Off Sample Product',
       category: 'PRODUCT',
       method: 'CODE',
@@ -83,7 +84,7 @@ async function runAllTests() {
       discountCode: disc1.code,
     };
 
-    const res1 = await CheckoutPricingService.calculatePricing(context1);
+    const res1 = await CheckoutPricingService.calculatePricing(storeId, context1);
     assert(
       res1.productDiscountAmount === 40,
       'Test 1: 20% Product Discount yields $40 savings on $200 line total',
@@ -93,7 +94,7 @@ async function runAllTests() {
     // -------------------------------------------------------------
     // Test 2: Fixed Product Discount
     // -------------------------------------------------------------
-    const disc2 = await discountService.create({
+    const disc2 = await discountService.create(storeId, {
       title: 'TEST 2: $15 Off Sample Product',
       category: 'PRODUCT',
       method: 'CODE',
@@ -105,7 +106,7 @@ async function runAllTests() {
     });
     createdTestDiscountIds.push(disc2.id);
 
-    const res2 = await CheckoutPricingService.calculatePricing({
+    const res2 = await CheckoutPricingService.calculatePricing(storeId, {
       ...context1,
       discountCode: disc2.code,
     });
@@ -118,7 +119,7 @@ async function runAllTests() {
     // -------------------------------------------------------------
     // Test 3: Buy X Get Y (BXGY)
     // -------------------------------------------------------------
-    const disc3 = await discountService.create({
+    const disc3 = await discountService.create(storeId, {
       title: 'TEST 3: Buy 2 Get 1 Free',
       category: 'PRODUCT',
       method: 'CODE',
@@ -136,7 +137,7 @@ async function runAllTests() {
     createdTestDiscountIds.push(disc3.id);
 
     // Cart with 3 units of $50 each (total $150). Buy 2, Get 1 Free -> $50 discount
-    const res3 = await CheckoutPricingService.calculatePricing({
+    const res3 = await CheckoutPricingService.calculatePricing(storeId, {
       items: [
         {
           variantId: sampleVariant.id,
@@ -160,7 +161,7 @@ async function runAllTests() {
     // -------------------------------------------------------------
     // Test 4: Percentage Order Discount
     // -------------------------------------------------------------
-    const disc4 = await discountService.create({
+    const disc4 = await discountService.create(storeId, {
       title: 'TEST 4: 15% Off Order',
       category: 'ORDER',
       method: 'CODE',
@@ -170,7 +171,7 @@ async function runAllTests() {
     });
     createdTestDiscountIds.push(disc4.id);
 
-    const res4 = await CheckoutPricingService.calculatePricing({
+    const res4 = await CheckoutPricingService.calculatePricing(storeId, {
       items: [{ variantId: 'v1', productId: 'p1', title: 'P', price: 200, quantity: 1, lineTotal: 200 }],
       subtotal: 200,
       currency: 'USD',
@@ -185,7 +186,7 @@ async function runAllTests() {
     // -------------------------------------------------------------
     // Test 5: Fixed Order Discount
     // -------------------------------------------------------------
-    const disc5 = await discountService.create({
+    const disc5 = await discountService.create(storeId, {
       title: 'TEST 5: $25 Off Order',
       category: 'ORDER',
       method: 'CODE',
@@ -197,7 +198,7 @@ async function runAllTests() {
     });
     createdTestDiscountIds.push(disc5.id);
 
-    const res5 = await CheckoutPricingService.calculatePricing({
+    const res5 = await CheckoutPricingService.calculatePricing(storeId, {
       items: [{ variantId: 'v1', productId: 'p1', title: 'P', price: 120, quantity: 1, lineTotal: 120 }],
       subtotal: 120,
       currency: 'USD',
@@ -212,7 +213,7 @@ async function runAllTests() {
     // -------------------------------------------------------------
     // Test 6: Free Shipping Discount
     // -------------------------------------------------------------
-    const disc6 = await discountService.create({
+    const disc6 = await discountService.create(storeId, {
       title: 'TEST 6: Free Shipping Code',
       category: 'SHIPPING',
       method: 'CODE',
@@ -222,7 +223,7 @@ async function runAllTests() {
     });
     createdTestDiscountIds.push(disc6.id);
 
-    const res6 = await CheckoutPricingService.calculatePricing({
+    const res6 = await CheckoutPricingService.calculatePricing(storeId, {
       items: [{ variantId: 'v1', productId: 'p1', title: 'P', price: 100, quantity: 1, lineTotal: 100 }],
       subtotal: 100,
       currency: 'USD',
@@ -238,7 +239,7 @@ async function runAllTests() {
     // -------------------------------------------------------------
     // Test 7: Percentage Shipping Discount
     // -------------------------------------------------------------
-    const disc7 = await discountService.create({
+    const disc7 = await discountService.create(storeId, {
       title: 'TEST 7: 50% Off Shipping',
       category: 'SHIPPING',
       method: 'CODE',
@@ -248,7 +249,7 @@ async function runAllTests() {
     });
     createdTestDiscountIds.push(disc7.id);
 
-    const res7 = await CheckoutPricingService.calculatePricing({
+    const res7 = await CheckoutPricingService.calculatePricing(storeId, {
       items: [{ variantId: 'v1', productId: 'p1', title: 'P', price: 100, quantity: 1, lineTotal: 100 }],
       subtotal: 100,
       currency: 'USD',
@@ -264,7 +265,7 @@ async function runAllTests() {
     // -------------------------------------------------------------
     // Test 8: Fixed Shipping Discount
     // -------------------------------------------------------------
-    const disc8 = await discountService.create({
+    const disc8 = await discountService.create(storeId, {
       title: 'TEST 8: $5 Off Shipping',
       category: 'SHIPPING',
       method: 'CODE',
@@ -274,7 +275,7 @@ async function runAllTests() {
     });
     createdTestDiscountIds.push(disc8.id);
 
-    const res8 = await CheckoutPricingService.calculatePricing({
+    const res8 = await CheckoutPricingService.calculatePricing(storeId, {
       items: [{ variantId: 'v1', productId: 'p1', title: 'P', price: 100, quantity: 1, lineTotal: 100 }],
       subtotal: 100,
       currency: 'USD',
@@ -290,7 +291,7 @@ async function runAllTests() {
     // -------------------------------------------------------------
     // Test 9: COD-Based Order Discount (Custom Rule)
     // -------------------------------------------------------------
-    const disc9 = await discountService.create({
+    const disc9 = await discountService.create(storeId, {
       title: 'TEST 9: 5% Cash on Delivery Discount',
       category: 'ORDER',
       method: 'AUTOMATIC',
@@ -307,7 +308,7 @@ async function runAllTests() {
     createdTestDiscountIds.push(disc9.id);
 
     // When paying via COD
-    const res9Cod = await CheckoutPricingService.calculatePricing({
+    const res9Cod = await CheckoutPricingService.calculatePricing(storeId, {
       items: [{ variantId: 'v1', productId: 'p1', title: 'P', price: 200, quantity: 1, lineTotal: 200 }],
       subtotal: 200,
       currency: 'USD',
@@ -315,7 +316,7 @@ async function runAllTests() {
     });
 
     // When paying via Card
-    const res9Card = await CheckoutPricingService.calculatePricing({
+    const res9Card = await CheckoutPricingService.calculatePricing(storeId, {
       items: [{ variantId: 'v1', productId: 'p1', title: 'P', price: 200, quantity: 1, lineTotal: 200 }],
       subtotal: 200,
       currency: 'USD',
@@ -331,7 +332,7 @@ async function runAllTests() {
     // -------------------------------------------------------------
     // Test 10: Bank Transfer-Based Order Discount (Custom Rule)
     // -------------------------------------------------------------
-    const disc10 = await discountService.create({
+    const disc10 = await discountService.create(storeId, {
       title: 'TEST 10: 10% Bank Wire Discount',
       category: 'ORDER',
       method: 'AUTOMATIC',
@@ -347,7 +348,7 @@ async function runAllTests() {
     });
     createdTestDiscountIds.push(disc10.id);
 
-    const res10Bank = await CheckoutPricingService.calculatePricing({
+    const res10Bank = await CheckoutPricingService.calculatePricing(storeId, {
       items: [{ variantId: 'v1', productId: 'p1', title: 'P', price: 300, quantity: 1, lineTotal: 300 }],
       subtotal: 300,
       currency: 'USD',
@@ -362,7 +363,7 @@ async function runAllTests() {
     // -------------------------------------------------------------
     // Test 11: Shipping-Method-Based Order Discount (Custom Rule)
     // -------------------------------------------------------------
-    const disc11 = await discountService.create({
+    const disc11 = await discountService.create(storeId, {
       title: 'TEST 11: $10 Off Order with Standard Delivery',
       category: 'ORDER',
       method: 'AUTOMATIC',
@@ -378,14 +379,14 @@ async function runAllTests() {
     });
     createdTestDiscountIds.push(disc11.id);
 
-    const res11Standard = await CheckoutPricingService.calculatePricing({
+    const res11Standard = await CheckoutPricingService.calculatePricing(storeId, {
       items: [{ variantId: 'v1', productId: 'p1', title: 'P', price: 100, quantity: 1, lineTotal: 100 }],
       subtotal: 100,
       currency: 'USD',
       shippingMethod: { id: 'default-standard', name: 'Standard Delivery', price: 10 },
     });
 
-    const res11Express = await CheckoutPricingService.calculatePricing({
+    const res11Express = await CheckoutPricingService.calculatePricing(storeId, {
       items: [{ variantId: 'v1', productId: 'p1', title: 'P', price: 100, quantity: 1, lineTotal: 100 }],
       subtotal: 100,
       currency: 'USD',
@@ -403,7 +404,7 @@ async function runAllTests() {
     // Test 12: Discount Code Manual Validation
     // -------------------------------------------------------------
     const disc12Code = `CODE_VAL_${Date.now()}`;
-    const disc12 = await discountService.create({
+    const disc12 = await discountService.create(storeId, {
       title: 'TEST 12: Promotional Coupon',
       category: 'ORDER',
       method: 'CODE',
@@ -413,7 +414,7 @@ async function runAllTests() {
     });
     createdTestDiscountIds.push(disc12.id);
 
-    const val12 = await DiscountValidationService.validateCode(disc12Code.toLowerCase(), {
+    const val12 = await DiscountValidationService.validateCode(storeId, disc12Code.toLowerCase(), {
       items: [{ variantId: 'v1', productId: 'p1', title: 'P', price: 100, quantity: 1, lineTotal: 100 }],
       subtotal: 100,
       currency: 'USD',
@@ -428,7 +429,7 @@ async function runAllTests() {
     // -------------------------------------------------------------
     // Test 13: Automatic Discount Application
     // -------------------------------------------------------------
-    const disc13 = await discountService.create({
+    const disc13 = await discountService.create(storeId, {
       title: 'TEST 13: Automatic 8% Storewide',
       category: 'ORDER',
       method: 'AUTOMATIC',
@@ -437,7 +438,7 @@ async function runAllTests() {
     });
     createdTestDiscountIds.push(disc13.id);
 
-    const res13 = await CheckoutPricingService.calculatePricing({
+    const res13 = await CheckoutPricingService.calculatePricing(storeId, {
       items: [{ variantId: 'v1', productId: 'p1', title: 'P', price: 100, quantity: 1, lineTotal: 100 }],
       subtotal: 100,
       currency: 'USD',
@@ -452,7 +453,7 @@ async function runAllTests() {
     // -------------------------------------------------------------
     // Test 14: Expired Discount Codes
     // -------------------------------------------------------------
-    const disc14 = await discountService.create({
+    const disc14 = await discountService.create(storeId, {
       title: 'TEST 14: Expired Discount',
       category: 'ORDER',
       method: 'CODE',
@@ -464,7 +465,7 @@ async function runAllTests() {
     });
     createdTestDiscountIds.push(disc14.id);
 
-    const val14 = await DiscountValidationService.validateCode(disc14.code!, {
+    const val14 = await DiscountValidationService.validateCode(storeId, disc14.code!, {
       items: [{ variantId: 'v1', productId: 'p1', title: 'P', price: 100, quantity: 1, lineTotal: 100 }],
       subtotal: 100,
       currency: 'USD',
@@ -478,7 +479,7 @@ async function runAllTests() {
     // -------------------------------------------------------------
     // Test 15: Total Usage Limits
     // -------------------------------------------------------------
-    const disc15 = await discountService.create({
+    const disc15 = await discountService.create(storeId, {
       title: 'TEST 15: Single-Use Code',
       category: 'ORDER',
       method: 'CODE',
@@ -496,7 +497,7 @@ async function runAllTests() {
       discountAmount: 10,
     });
 
-    const val15 = await DiscountValidationService.validateCode(disc15.code!, {
+    const val15 = await DiscountValidationService.validateCode(storeId, disc15.code!, {
       items: [{ variantId: 'v1', productId: 'p1', title: 'P', price: 100, quantity: 1, lineTotal: 100 }],
       subtotal: 100,
       currency: 'USD',
@@ -510,7 +511,7 @@ async function runAllTests() {
     // -------------------------------------------------------------
     // Test 16: One-Use-Per-Customer Restriction
     // -------------------------------------------------------------
-    const disc16 = await discountService.create({
+    const disc16 = await discountService.create(storeId, {
       title: 'TEST 16: One Per Customer',
       category: 'ORDER',
       method: 'CODE',
@@ -533,7 +534,7 @@ async function runAllTests() {
     });
 
     // 2nd check for same customer must be ineligible
-    const val16 = await DiscountValidationService.validateCode(disc16.code!, {
+    const val16 = await DiscountValidationService.validateCode(storeId, disc16.code!, {
       items: [{ variantId: 'v1', productId: 'p1', title: 'P', price: 100, quantity: 1, lineTotal: 100 }],
       subtotal: 100,
       currency: 'USD',
@@ -548,7 +549,7 @@ async function runAllTests() {
     // -------------------------------------------------------------
     // Test 17: Product and Collection Targeting & Exclusions
     // -------------------------------------------------------------
-    const disc17 = await discountService.create({
+    const disc17 = await discountService.create(storeId, {
       title: 'TEST 17: Targeted Product Only',
       category: 'PRODUCT',
       method: 'CODE',
@@ -560,7 +561,7 @@ async function runAllTests() {
     });
     createdTestDiscountIds.push(disc17.id);
 
-    const res17 = await CheckoutPricingService.calculatePricing({
+    const res17 = await CheckoutPricingService.calculatePricing(storeId, {
       items: [
         { variantId: sampleVariant.id, productId: sampleProduct.id, title: 'Sample', price: 100, quantity: 1, lineTotal: 100 },
         { variantId: 'other_v', productId: 'other_p', title: 'Non-eligible', price: 100, quantity: 1, lineTotal: 100 },
@@ -578,7 +579,7 @@ async function runAllTests() {
     // -------------------------------------------------------------
     // Test 18: Customer Tag Restrictions
     // -------------------------------------------------------------
-    const disc18 = await discountService.create({
+    const disc18 = await discountService.create(storeId, {
       title: 'TEST 18: VIP Customer Tag Only',
       category: 'ORDER',
       method: 'CODE',
@@ -596,14 +597,14 @@ async function runAllTests() {
     });
     createdTestDiscountIds.push(disc18.id);
 
-    const val18NonVip = await DiscountValidationService.validateCode(disc18.code!, {
+    const val18NonVip = await DiscountValidationService.validateCode(storeId, disc18.code!, {
       items: [{ variantId: 'v1', productId: 'p1', title: 'P', price: 100, quantity: 1, lineTotal: 100 }],
       subtotal: 100,
       currency: 'USD',
       customer: { tags: ['regular'] },
     });
 
-    const val18Vip = await DiscountValidationService.validateCode(disc18.code!, {
+    const val18Vip = await DiscountValidationService.validateCode(storeId, disc18.code!, {
       items: [{ variantId: 'v1', productId: 'p1', title: 'P', price: 100, quantity: 1, lineTotal: 100 }],
       subtotal: 100,
       currency: 'USD',
@@ -619,7 +620,7 @@ async function runAllTests() {
     // -------------------------------------------------------------
     // Test 19: Minimum Purchase Requirements
     // -------------------------------------------------------------
-    const disc19 = await discountService.create({
+    const disc19 = await discountService.create(storeId, {
       title: 'TEST 19: Min $150 Requirement',
       category: 'ORDER',
       method: 'CODE',
@@ -631,12 +632,12 @@ async function runAllTests() {
     });
     createdTestDiscountIds.push(disc19.id);
 
-    const val19Under = await DiscountValidationService.validateCode(disc19.code!, {
+    const val19Under = await DiscountValidationService.validateCode(storeId, disc19.code!, {
       items: [{ variantId: 'v1', productId: 'p1', title: 'P', price: 100, quantity: 1, lineTotal: 100 }],
       subtotal: 100,
       currency: 'USD',
     });
-    const val19Over = await DiscountValidationService.validateCode(disc19.code!, {
+    const val19Over = await DiscountValidationService.validateCode(storeId, disc19.code!, {
       items: [{ variantId: 'v1', productId: 'p1', title: 'P', price: 160, quantity: 1, lineTotal: 160 }],
       subtotal: 160,
       currency: 'USD',
@@ -650,7 +651,7 @@ async function runAllTests() {
     // -------------------------------------------------------------
     // Test 20: Minimum Quantity Requirements
     // -------------------------------------------------------------
-    const disc20 = await discountService.create({
+    const disc20 = await discountService.create(storeId, {
       title: 'TEST 20: Min 3 Items',
       category: 'ORDER',
       method: 'CODE',
@@ -662,12 +663,12 @@ async function runAllTests() {
     });
     createdTestDiscountIds.push(disc20.id);
 
-    const val20Under = await DiscountValidationService.validateCode(disc20.code!, {
+    const val20Under = await DiscountValidationService.validateCode(storeId, disc20.code!, {
       items: [{ variantId: 'v1', productId: 'p1', title: 'P', price: 50, quantity: 2, lineTotal: 100 }],
       subtotal: 100,
       currency: 'USD',
     });
-    const val20Over = await DiscountValidationService.validateCode(disc20.code!, {
+    const val20Over = await DiscountValidationService.validateCode(storeId, disc20.code!, {
       items: [{ variantId: 'v1', productId: 'p1', title: 'P', price: 50, quantity: 3, lineTotal: 150 }],
       subtotal: 150,
       currency: 'USD',
@@ -681,7 +682,7 @@ async function runAllTests() {
     // -------------------------------------------------------------
     // Test 21: Discount Combinations (Product + Order + Shipping)
     // -------------------------------------------------------------
-    const disc21Prod = await discountService.create({
+    const disc21Prod = await discountService.create(storeId, {
       title: 'TEST 21: Combines Product Deal',
       category: 'PRODUCT',
       method: 'AUTOMATIC',
@@ -693,7 +694,7 @@ async function runAllTests() {
     });
     createdTestDiscountIds.push(disc21Prod.id);
 
-    const disc21Order = await discountService.create({
+    const disc21Order = await discountService.create(storeId, {
       title: 'TEST 21: Combines Order Deal',
       category: 'ORDER',
       method: 'AUTOMATIC',
@@ -705,7 +706,7 @@ async function runAllTests() {
     });
     createdTestDiscountIds.push(disc21Order.id);
 
-    const disc21Ship = await discountService.create({
+    const disc21Ship = await discountService.create(storeId, {
       title: 'TEST 21: Combines Free Shipping',
       category: 'SHIPPING',
       method: 'AUTOMATIC',
@@ -717,7 +718,7 @@ async function runAllTests() {
     });
     createdTestDiscountIds.push(disc21Ship.id);
 
-    const res21 = await CheckoutPricingService.calculatePricing({
+    const res21 = await CheckoutPricingService.calculatePricing(storeId, {
       items: [{ variantId: 'v1', productId: 'p1', title: 'P', price: 200, quantity: 1, lineTotal: 200 }],
       subtotal: 200,
       currency: 'USD',
@@ -739,7 +740,7 @@ async function runAllTests() {
     // -------------------------------------------------------------
     // Test 22: Incompatible Discounts Resolution
     // -------------------------------------------------------------
-    const disc22A = await discountService.create({
+    const disc22A = await discountService.create(storeId, {
       title: 'TEST 22: Non-combinable $50 Order',
       category: 'ORDER',
       method: 'AUTOMATIC',
@@ -751,7 +752,7 @@ async function runAllTests() {
     });
     createdTestDiscountIds.push(disc22A.id);
 
-    const disc22B = await discountService.create({
+    const disc22B = await discountService.create(storeId, {
       title: 'TEST 22: Non-combinable $10 Order',
       category: 'ORDER',
       method: 'AUTOMATIC',
@@ -763,7 +764,7 @@ async function runAllTests() {
     });
     createdTestDiscountIds.push(disc22B.id);
 
-    const res22 = await CheckoutPricingService.calculatePricing({
+    const res22 = await CheckoutPricingService.calculatePricing(storeId, {
       items: [{ variantId: 'v1', productId: 'p1', title: 'P', price: 200, quantity: 1, lineTotal: 200 }],
       subtotal: 200,
       currency: 'USD',
@@ -782,13 +783,13 @@ async function runAllTests() {
     // -------------------------------------------------------------
     // Test 23: Change Payment Method and Verify Recalculation
     // -------------------------------------------------------------
-    const res23Initial = await CheckoutPricingService.calculatePricing({
+    const res23Initial = await CheckoutPricingService.calculatePricing(storeId, {
       items: [{ variantId: 'v1', productId: 'p1', title: 'P', price: 100, quantity: 1, lineTotal: 100 }],
       subtotal: 100,
       currency: 'USD',
       paymentMethod: { provider: 'COD', name: 'Cash on Delivery' },
     });
-    const res23Switched = await CheckoutPricingService.calculatePricing({
+    const res23Switched = await CheckoutPricingService.calculatePricing(storeId, {
       items: [{ variantId: 'v1', productId: 'p1', title: 'P', price: 100, quantity: 1, lineTotal: 100 }],
       subtotal: 100,
       currency: 'USD',
@@ -803,13 +804,13 @@ async function runAllTests() {
     // -------------------------------------------------------------
     // Test 24: Change Shipping Method and Verify Recalculation
     // -------------------------------------------------------------
-    const res24Standard = await CheckoutPricingService.calculatePricing({
+    const res24Standard = await CheckoutPricingService.calculatePricing(storeId, {
       items: [{ variantId: 'v1', productId: 'p1', title: 'P', price: 100, quantity: 1, lineTotal: 100 }],
       subtotal: 100,
       currency: 'USD',
       shippingMethod: { id: 'default-standard', name: 'Standard Delivery', price: 10 },
     });
-    const res24Express = await CheckoutPricingService.calculatePricing({
+    const res24Express = await CheckoutPricingService.calculatePricing(storeId, {
       items: [{ variantId: 'v1', productId: 'p1', title: 'P', price: 100, quantity: 1, lineTotal: 100 }],
       subtotal: 100,
       currency: 'USD',
@@ -824,13 +825,13 @@ async function runAllTests() {
     // -------------------------------------------------------------
     // Test 25: Remove a Discount Code
     // -------------------------------------------------------------
-    const res25WithCode = await CheckoutPricingService.calculatePricing({
+    const res25WithCode = await CheckoutPricingService.calculatePricing(storeId, {
       items: [{ variantId: 'v1', productId: 'p1', title: 'P', price: 100, quantity: 1, lineTotal: 100 }],
       subtotal: 100,
       currency: 'USD',
       discountCode: disc4.code,
     });
-    const res25WithoutCode = await CheckoutPricingService.calculatePricing({
+    const res25WithoutCode = await CheckoutPricingService.calculatePricing(storeId, {
       items: [{ variantId: 'v1', productId: 'p1', title: 'P', price: 100, quantity: 1, lineTotal: 100 }],
       subtotal: 100,
       currency: 'USD',
@@ -848,10 +849,10 @@ async function runAllTests() {
     // -------------------------------------------------------------
     // Create cart
     const testCartToken = `test_cart_${Date.now()}`;
-    await cartService.addToCart(testCartToken, sampleVariant.id, 1);
-    await cartService.applyDiscount(testCartToken, disc4.code!);
+    await cartService.addToCart(storeId, testCartToken, sampleVariant.id, 1);
+    await cartService.applyDiscount(storeId, testCartToken, disc4.code!);
 
-    const createdOrder = await orderService.createOrderFromCart({
+    const createdOrder = await orderService.createOrderFromCart(storeId, {
       cartToken: testCartToken,
       email: `test_checkout_${Date.now()}@example.com`,
       shippingAddress: {
@@ -874,7 +875,7 @@ async function runAllTests() {
       },
     });
 
-    const orderConfirmation = await orderService.getByOrderNumber(createdOrder.orderNumber);
+    const orderConfirmation = await orderService.getByOrderNumber(storeId, createdOrder.orderNumber);
     assert(
       orderConfirmation !== null &&
         orderConfirmation.appliedDiscounts &&
@@ -886,7 +887,7 @@ async function runAllTests() {
     // -------------------------------------------------------------
     // Test 27: Verify Discount History in Admin
     // -------------------------------------------------------------
-    const adminDiscountView = await discountService.getById(disc4.id);
+    const adminDiscountView = await discountService.getById(storeId, disc4.id);
     assert(
       adminDiscountView !== null &&
         adminDiscountView.usages &&
@@ -898,7 +899,7 @@ async function runAllTests() {
     // -------------------------------------------------------------
     // Test 28: Concurrent Checkout Requests (Atomic Limits)
     // -------------------------------------------------------------
-    const disc28 = await discountService.create({
+    const disc28 = await discountService.create(storeId, {
       title: 'TEST 28: Race Condition Test (Limit 1)',
       category: 'ORDER',
       method: 'CODE',
@@ -927,11 +928,11 @@ async function runAllTests() {
     // -------------------------------------------------------------
     // Test 29: Refunds and Discount History Accuracy
     // -------------------------------------------------------------
-    await orderService.processRefund(createdOrder.id, {
+    await orderService.processRefund(storeId, createdOrder.id, {
       amount: 10,
       reason: 'Customer return',
     });
-    const orderPostRefund = await orderService.getById(createdOrder.id);
+    const orderPostRefund = await orderService.getById(storeId, createdOrder.id);
     assert(
       orderPostRefund !== null &&
         orderPostRefund.refunds.length > 0 &&
@@ -944,9 +945,9 @@ async function runAllTests() {
     // Test 30: Historical Orders Retain Calculations when Rule is Modified/Deleted
     // -------------------------------------------------------------
     // Delete the original discount rule used in createdOrder (disc4)
-    await discountService.delete(disc4.id);
+    await discountService.delete(storeId, disc4.id);
 
-    const historicalOrder = await orderService.getById(createdOrder.id);
+    const historicalOrder = await orderService.getById(storeId, createdOrder.id);
     assert(
       historicalOrder !== null &&
         historicalOrder.appliedDiscounts.length > 0 &&

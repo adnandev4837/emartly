@@ -1,13 +1,13 @@
 import { NextResponse } from 'next/server';
 import { checkoutSettingsService } from '@/services/checkoutSettingsService';
-import { getAdminSession } from '@/lib/auth/session';
+import { requireStoreAuth } from '@/lib/auth/apiAuth';
 
 export async function GET() {
   try {
-    const admin = await getAdminSession();
-    if (!admin) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    const auth = await requireStoreAuth();
+    if (auth.errorResponse) return auth.errorResponse;
 
-    const settings = await checkoutSettingsService.getSettings();
+    const settings = await checkoutSettingsService.getSettings(auth.storeId);
     return NextResponse.json(settings);
   } catch (error: any) {
     return NextResponse.json({ error: error.message || 'Failed to fetch settings' }, { status: 500 });
@@ -16,11 +16,11 @@ export async function GET() {
 
 export async function PUT(request: Request) {
   try {
-    const admin = await getAdminSession();
-    if (!admin) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    const auth = await requireStoreAuth();
+    if (auth.errorResponse) return auth.errorResponse;
 
     const body = await request.json();
-    const updated = await checkoutSettingsService.updateSettings(body);
+    const updated = await checkoutSettingsService.updateSettings(auth.storeId, body);
     return NextResponse.json({ success: true, settings: updated });
   } catch (error: any) {
     return NextResponse.json({ error: error.message || 'Failed to update settings' }, { status: 500 });

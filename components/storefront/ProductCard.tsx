@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import Link from 'next/link';
+import StorefrontLink from './StorefrontLink';
 import Image from 'next/image';
 import { useCart } from './CartContext';
 import { formatPrice } from '@/lib/utilities';
@@ -80,7 +80,7 @@ export default function ProductCard({ product, cardStyle }: ProductCardProps) {
       <div
         className={`relative w-full ${ratioClass} bg-gray-100 rounded-xl overflow-hidden mb-3 border border-gray-100/80 transition-all duration-300 group-hover:shadow-md`}
       >
-        <Link href={`/products/${product.handle}`} className="block w-full h-full relative">
+        <StorefrontLink href={`/products/${product.handle}`} className="block w-full h-full relative">
           <Image
             src={isHovered && secondaryImage ? secondaryImage : primaryImage}
             alt={product.title}
@@ -88,7 +88,7 @@ export default function ProductCard({ product, cardStyle }: ProductCardProps) {
             sizes="(max-width: 768px) 50vw, (max-width: 1200px) 25vw, 300px"
             className="object-cover transition-transform duration-700 ease-out group-hover:scale-105"
           />
-        </Link>
+        </StorefrontLink>
 
         {/* Badges */}
         <div className="absolute top-2.5 left-2.5 flex flex-col gap-1 z-10">
@@ -134,7 +134,7 @@ export default function ProductCard({ product, cardStyle }: ProductCardProps) {
         )}
 
         <h3 className="text-sm font-medium text-gray-900 group-hover:text-gray-600 transition-colors line-clamp-1 mb-1.5">
-          <Link href={`/products/${product.handle}`}>{product.title}</Link>
+          <StorefrontLink href={`/products/${product.handle}`}>{product.title}</StorefrontLink>
         </h3>
 
         {/* Ratings */}

@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
+import { useAdminHref } from './AdminRouteContext';
 import {
   Search,
   X,
@@ -110,6 +111,7 @@ export interface AdminSearchModalProps {
 
 export function AdminSearchModal({ isOpen, onClose }: AdminSearchModalProps) {
   const router = useRouter();
+  const buildAdminHref = useAdminHref();
   const inputRef = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState('');
   const [loading, setLoading] = useState(false);
@@ -196,7 +198,7 @@ export function AdminSearchModal({ isOpen, onClose }: AdminSearchModalProps) {
   const navigateTo = (url: string) => {
     triggerNavigationLoader();
     onClose();
-    router.push(url);
+    router.push(url.startsWith('/admin') ? buildAdminHref(url) : url);
   };
 
   const handleKeyDownNavigation = (e: React.KeyboardEvent<HTMLInputElement>) => {

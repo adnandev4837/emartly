@@ -24,6 +24,7 @@ import {
   AdminConfirmDialog,
   AdminDropdown,
 } from '@/components/admin/ui';
+import { useAdminHref } from '@/components/admin/AdminRouteContext';
 
 interface DiscountRecord {
   id: string;
@@ -63,6 +64,7 @@ function formatCategoryLabel(category: DiscountRecord['category']) {
 
 export default function AdminDiscountsPage() {
   const router = useRouter();
+  const buildAdminHref = useAdminHref();
   const [discounts, setDiscounts] = useState<DiscountRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -243,7 +245,7 @@ export default function AdminDiscountsPage() {
         subtitle="Create and manage discount codes and automatic storefront promotions."
         primaryAction={
           <Link
-            href="/admin/discounts/new"
+            href={buildAdminHref('/admin/discounts/new')}
             className="inline-flex items-center gap-1.5 px-4 py-2 bg-[var(--brand-primary,#1a1a1a)] hover:opacity-90 text-white rounded-xl text-xs font-semibold shadow-xs transition-all"
           >
             <Plus className="w-3.5 h-3.5" />
@@ -441,7 +443,7 @@ export default function AdminDiscountsPage() {
             icon={<Percent className="w-6 h-6 text-[#8c9196]" />}
             primaryAction={
               <Link
-                href="/admin/discounts/new"
+                href={buildAdminHref('/admin/discounts/new')}
                 className="inline-flex items-center gap-1.5 px-4 py-2 bg-[var(--brand-primary,#1a1a1a)] hover:opacity-90 text-white rounded-xl text-xs font-semibold shadow-xs transition-all"
               >
                 <Plus className="w-3.5 h-3.5" />
@@ -477,7 +479,7 @@ export default function AdminDiscountsPage() {
               return (
                 <div
                   key={discount.id}
-                  onClick={() => router.push(`/admin/discounts/${discount.id}/edit`)}
+                  onClick={() => router.push(buildAdminHref(`/admin/discounts/${discount.id}/edit`))}
                   className={`group px-5 py-1.5 flex items-center justify-between gap-4 transition-all cursor-pointer last:rounded-b-2xl ${
                     isSelected ? 'bg-[#f4f6f8]' : 'hover:bg-[#fafafa]'
                   }`}

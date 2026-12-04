@@ -1,11 +1,12 @@
 import { NextResponse } from 'next/server';
 import { ProductCsvService } from '@/services/ProductCsvService';
-import { getAdminSession } from '@/lib/auth/session';
+import { requireStoreAuth } from '@/lib/auth/apiAuth';
 
 export async function POST(request: Request) {
   try {
-    const admin = await getAdminSession();
-    if (!admin) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    const auth = await requireStoreAuth();
+    if (auth.errorResponse) return auth.errorResponse;
+    const { admin, storeId } = auth;
 
     const contentType = request.headers.get('content-type') || '';
     let csvText = '';
@@ -27,7 +28,7 @@ export async function POST(request: Request) {
     }
 
     const actorName = admin.name || admin.email || 'Admin CSV Import';
-    const result = await ProductCsvService.importCsv(csvText, actorName);
+    const result = await ProductCsvService.importCsv(storeId, csvText, actorName);
 
     return NextResponse.json(result);
   } catch (error: any) {

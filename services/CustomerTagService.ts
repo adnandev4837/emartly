@@ -2,12 +2,19 @@ import prisma from '@/lib/database/prisma';
 
 export const CustomerTagService = {
   /**
-   * Get all distinct customer tags used across the platform.
+   * Get all distinct customer tags used within a store.
    */
-  async getAllTags(): Promise<string[]> {
+  async getAllTags(storeId: string): Promise<string[]> {
     const [tagRecords, customers] = await Promise.all([
-      prisma.customerTag.findMany({ select: { name: true }, orderBy: { name: 'asc' } }),
-      prisma.customer.findMany({ select: { tags: true } }),
+      prisma.customerTag.findMany({
+        where: { storeId },
+        select: { name: true },
+        orderBy: { name: 'asc' },
+      }),
+      prisma.customer.findMany({
+        where: { storeId },
+        select: { tags: true },
+      }),
     ]);
 
     const tagSet = new Set<string>();
@@ -32,12 +39,12 @@ export const CustomerTagService = {
   /**
    * Add a tag to a customer.
    */
-  async addTag(customerId: string, tag: string, actorName: string = 'Admin') {
+  async addTag(storeId: string, customerId: string, tag: string, actorName: string = 'Admin') {
     const cleanTag = tag.trim();
     if (!cleanTag) return;
 
-    const customer = await prisma.customer.findUnique({
-      where: { id: customerId },
+    const customer = await prisma.customer.findFirst({
+      where: { id: customerId, storeId },
       select: { id: true, tags: true },
     });
     if (!customer) throw new Error('Customer not found.');
@@ -47,7 +54,6 @@ export const CustomerTagService = {
       .map((t) => t.trim())
       .filter(Boolean);
 
-    // Prevent duplicate tag
     if (currentTags.some((t) => t.toLowerCase() === cleanTag.toLowerCase())) {
       return customer;
     }
@@ -55,11 +61,15 @@ export const CustomerTagService = {
     const updatedTags = [...currentTags, cleanTag].join(', ');
 
     return prisma.$transaction(async (tx) => {
-      // Upsert into master tag directory
       await tx.customerTag.upsert({
-        where: { name: cleanTag },
+        where: {
+          storeId_name: {
+            storeId,
+            name: cleanTag,
+          },
+        },
         update: {},
-        create: { name: cleanTag },
+        create: { storeId, name: cleanTag },
       });
 
       const updated = await tx.customer.update({
@@ -83,10 +93,10 @@ export const CustomerTagService = {
   /**
    * Remove a tag from a customer.
    */
-  async removeTag(customerId: string, tag: string, actorName: string = 'Admin') {
+  async removeTag(storeId: string, customerId: string, tag: string, actorName: string = 'Admin') {
     const cleanTag = tag.trim().toLowerCase();
-    const customer = await prisma.customer.findUnique({
-      where: { id: customerId },
+    const customer = await prisma.customer.findFirst({
+      where: { id: customerId, storeId },
       select: { id: true, tags: true },
     });
     if (!customer) throw new Error('Customer not found.');
@@ -119,26 +129,30 @@ export const CustomerTagService = {
   },
 
   /**
-   * Bulk add tags across multiple customers.
+   * Bulk add tags across multiple customers in a store.
    */
-  async bulkAddTags(customerIds: string[], tags: string[], actorName: string = 'Admin') {
+  async bulkAddTags(storeId: string, customerIds: string[], tags: string[], actorName: string = 'Admin') {
     const cleanTags = tags.map((t) => t.trim()).filter(Boolean);
     if (cleanTags.length === 0 || customerIds.length === 0) return { affected: 0 };
 
     const customers = await prisma.customer.findMany({
-      where: { id: { in: customerIds } },
+      where: { id: { in: customerIds }, storeId },
       select: { id: true, tags: true },
     });
 
     let updatedCount = 0;
 
     await prisma.$transaction(async (tx) => {
-      // Upsert tags into directory
       for (const t of cleanTags) {
         await tx.customerTag.upsert({
-          where: { name: t },
+          where: {
+            storeId_name: {
+              storeId,
+              name: t,
+            },
+          },
           update: {},
-          create: { name: t },
+          create: { storeId, name: t },
         });
       }
 
@@ -175,14 +189,14 @@ export const CustomerTagService = {
   },
 
   /**
-   * Bulk remove tags across multiple customers.
+   * Bulk remove tags across multiple customers in a store.
    */
-  async bulkRemoveTags(customerIds: string[], tags: string[], actorName: string = 'Admin') {
+  async bulkRemoveTags(storeId: string, customerIds: string[], tags: string[], actorName: string = 'Admin') {
     const tagsToRemove = new Set(tags.map((t) => t.trim().toLowerCase()).filter(Boolean));
     if (tagsToRemove.size === 0 || customerIds.length === 0) return { affected: 0 };
 
     const customers = await prisma.customer.findMany({
-      where: { id: { in: customerIds } },
+      where: { id: { in: customerIds }, storeId },
       select: { id: true, tags: true },
     });
 

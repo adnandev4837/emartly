@@ -2,6 +2,7 @@
 
 import React from 'react';
 import Link from 'next/link';
+import { useAdminHref } from '@/components/admin/AdminRouteContext';
 import { Loader2 } from 'lucide-react';
 
 export interface AdminButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
@@ -32,6 +33,7 @@ export const AdminButton = React.forwardRef<HTMLButtonElement, AdminButtonProps>
     },
     ref
   ) => {
+    const buildAdminHref = useAdminHref();
     // Shopify Polaris button styling with dynamic Store Theme Colors
     const baseClasses =
       'inline-flex items-center justify-center font-medium transition-all select-none focus:outline-none focus:ring-2 focus:ring-offset-1 focus:ring-[var(--brand-primary,#1a1a1a)] disabled:opacity-50 disabled:pointer-events-none rounded-lg';
@@ -68,9 +70,10 @@ export const AdminButton = React.forwardRef<HTMLButtonElement, AdminButtonProps>
     );
 
     if (href) {
+      const resolvedHref = href.startsWith('/admin') ? buildAdminHref(href) : href;
       return (
         <Link
-          href={href}
+          href={resolvedHref}
           target={target}
           className={`${baseClasses} ${sizeClasses} ${variantClasses} ${className}`}
         >

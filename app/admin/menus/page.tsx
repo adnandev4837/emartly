@@ -1,6 +1,7 @@
 import React from 'react';
 import { redirect } from 'next/navigation';
 import { getAdminSession } from '@/lib/auth/session';
+import { resolveAdminStoreId } from '@/lib/stores/storeContext';
 import { settingsService } from '@/services/settingsService';
 import { collectionService } from '@/services/collectionService';
 import MenuEditor from '@/components/admin/MenuEditor';
@@ -11,11 +12,12 @@ export const revalidate = 0;
 export default async function AdminMenusPage() {
   const admin = await getAdminSession();
   if (!admin) redirect('/admin/login');
+  const storeId = await resolveAdminStoreId(admin);
 
   const [menus, pages, collections] = await Promise.all([
-    settingsService.getMenus(),
-    settingsService.getPages(),
-    collectionService.getAll(),
+    settingsService.getMenus(storeId),
+    settingsService.getPages(storeId),
+    collectionService.getAll(storeId),
   ]);
 
   const cleanPages = pages.map((p) => ({ id: p.id, title: p.title, handle: p.handle }));

@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { staffAuthService } from '@/services/staffAuthService';
+import { StoreError } from '@/services/storeService';
 import { signToken } from '@/lib/auth/jwt';
 import { ADMIN_COOKIE_NAME } from '@/lib/auth/session';
 
@@ -8,7 +9,7 @@ export const dynamic = 'force-dynamic';
 export async function POST(request: Request) {
   try {
     const body = await request.json();
-    const { email, password, name, storeName } = body;
+    const { email, password, name, storeName, storeSlug, slug } = body;
 
     if (!storeName || !storeName.trim()) {
       return NextResponse.json(
@@ -29,21 +30,27 @@ export async function POST(request: Request) {
       password,
       name,
       storeName,
+      storeSlug: storeSlug ?? slug,
     });
 
     const token = await signToken({
       userId: result.user.id,
       email: result.user.email,
       role: result.user.role,
-      isSuperAdmin: true,
+      isSuperAdmin: result.user.isSuperAdmin,
+      storeId: result.store.id,
+      storeSlug: result.store.slug,
+      memberRole: result.membership.role,
       type: 'admin',
     });
 
     const response = NextResponse.json({
       success: true,
       message: result.message,
-      redirectTo: '/admin',
+      redirectTo: `/admin/${result.store.slug}`,
       user: result.user,
+      store: result.store,
+      membership: result.membership,
     });
 
     response.cookies.set({
@@ -58,6 +65,12 @@ export async function POST(request: Request) {
 
     return response;
   } catch (error: any) {
+    if (error instanceof StoreError) {
+      return NextResponse.json(
+        { error: error.message, code: error.code },
+        { status: error.statusCode }
+      );
+    }
     const isLocked = error.message?.includes('permanently disabled');
     return NextResponse.json(
       { error: error.message || 'Store Owner registration failed.' },

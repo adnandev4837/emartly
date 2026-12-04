@@ -1,11 +1,11 @@
 import { NextResponse } from 'next/server';
 import { ProductBulkUpdateService } from '@/services/ProductBulkUpdateService';
-import { getAdminSession } from '@/lib/auth/session';
+import { requireStoreAuth } from '@/lib/auth/apiAuth';
 
 export async function POST(request: Request) {
   try {
-    const admin = await getAdminSession();
-    if (!admin) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    const auth = await requireStoreAuth();
+    if (auth.errorResponse) return auth.errorResponse;
 
     const body = await request.json();
     const items = Array.isArray(body) ? body : body.items;
@@ -14,7 +14,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Invalid items array' }, { status: 400 });
     }
 
-    const result = await ProductBulkUpdateService.updateVariants(items);
+    const result = await ProductBulkUpdateService.updateVariants(auth.storeId, items);
     return NextResponse.json(result);
   } catch (error: any) {
     console.error('Error updating variants in bulk:', error);

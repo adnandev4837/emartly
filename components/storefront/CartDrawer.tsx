@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import Link from 'next/link';
+import StorefrontLink from './StorefrontLink';
 import Image from 'next/image';
 import { useCart } from './CartContext';
 import { formatPrice } from '@/lib/utilities';
@@ -252,21 +252,21 @@ export default function CartDrawer() {
 
               {/* Action Buttons */}
               <div className="space-y-2">
-                <Link
+                <StorefrontLink
                   href="/checkout"
                   onClick={closeCart}
                   className="w-full py-3 px-4 bg-gray-900 hover:bg-black text-white rounded-lg text-sm font-semibold flex items-center justify-center gap-2 shadow-sm transition-colors"
                 >
                   Proceed to Checkout
                   <ArrowRight className="w-4 h-4" />
-                </Link>
-                <Link
+                </StorefrontLink>
+                <StorefrontLink
                   href="/cart"
                   onClick={closeCart}
                   className="w-full py-2.5 px-4 bg-gray-50 hover:bg-gray-100 text-gray-700 rounded-lg text-xs font-medium flex items-center justify-center transition-colors"
                 >
                   View Full Bag
-                </Link>
+                </StorefrontLink>
               </div>
 
               <p className="text-[11px] text-gray-400 text-center">

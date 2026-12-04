@@ -37,9 +37,10 @@ export interface StaffUserItem {
   email: string;
   role: { id: string; name: string; description?: string | null; isSystem: boolean };
   roleId: string;
+  memberRole?: string;
   avatar?: string | null;
   isActive: boolean;
-  isSuperAdmin: boolean;
+  isStoreOwner: boolean;
   emailVerified: boolean;
   invitationStatus: string; // 'PENDING' | 'ACCEPTED' | 'REVOKED'
   lastLoginAt?: string | null;
@@ -61,14 +62,14 @@ interface StaffAndRolesManagerProps {
   initialStaff: StaffUserItem[];
   initialRoles: RoleItem[];
   currentUserEmail?: string;
-  isSuperAdminUser?: boolean;
+  isStoreOwnerUser?: boolean;
 }
 
 export default function StaffAndRolesManager({
   initialStaff,
   initialRoles,
   currentUserEmail,
-  isSuperAdminUser = true,
+  isStoreOwnerUser = true,
 }: StaffAndRolesManagerProps) {
   const [activeTab, setActiveTab] = useState<'staff' | 'roles'>('staff');
   const [staffList, setStaffList] = useState<StaffUserItem[]>(initialStaff);
@@ -572,7 +573,12 @@ export default function StaffAndRolesManager({
               <tbody className="divide-y divide-[#e1e3e5]">
                 {filteredStaff.map((user) => {
                     const initials = user.name?.slice(0, 2).toUpperCase() || 'ST';
-                    const isSuper = user.isSuperAdmin || user.role.name === 'Owner' || user.role.name === 'Super Admin';
+                    const isOwner = Boolean(
+                      user.isStoreOwner ||
+                      user.memberRole === 'OWNER' ||
+                      user.role.name === 'Owner' ||
+                      user.role.name === 'Super Admin'
+                    );
 
                     return (
                       <tr key={user.id} className="hover:bg-gray-50/70 transition-colors">
@@ -580,7 +586,7 @@ export default function StaffAndRolesManager({
                         <td className="py-3.5 px-4">
                           <div className="flex items-center gap-3">
                             <div
-                              className={`w-8 h-8 rounded-full flex items-center justify-center font-bold text-[11px] shrink-0 text-white ${isSuper ? 'bg-emerald-700 shadow-xs' : 'bg-[#1a1a1a]'
+                              className={`w-8 h-8 rounded-full flex items-center justify-center font-bold text-[11px] shrink-0 text-white ${isOwner ? 'bg-emerald-700 shadow-xs' : 'bg-[#1a1a1a]'
                                 }`}
                             >
                               {initials}
@@ -598,7 +604,7 @@ export default function StaffAndRolesManager({
                         {/* Role */}
                         <td className="py-3.5 px-4">
                           <span
-                            className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium border ${isSuper
+                            className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium border ${isOwner
                               ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
                               : 'bg-blue-50 text-blue-800 border-blue-200'
                               }`}
@@ -655,7 +661,7 @@ export default function StaffAndRolesManager({
 
                         {/* Actions */}
                         <td className="py-3.5 px-4 text-right">
-                          {isSuper ? (
+                          {isOwner ? (
                             <span className="text-[11px] text-gray-400 italic">Protected</span>
                           ) : (
                             <div className="flex items-center justify-end gap-1.5">
@@ -707,7 +713,7 @@ export default function StaffAndRolesManager({
         <div className="space-y-6">
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
             {rolesList.map((role) => {
-              const isSuper = role.name === 'Owner' || role.name === 'Super Admin';
+              const isOwnerRole = role.name === 'Owner' || role.name === 'Super Admin';
               const permsCount = role.permissions.length;
 
               return (
@@ -733,11 +739,11 @@ export default function StaffAndRolesManager({
                   <div className="pt-3 border-t border-gray-100 flex items-center justify-between">
                     <span className="text-[11px] font-semibold text-gray-600 flex items-center gap-1.5">
                       <Key className="w-3.5 h-3.5 text-[var(--brand-secondary,#008060)]" />
-                      <span>{isSuper ? 'All Permissions (Full Access)' : `${permsCount} permissions granted`}</span>
+                      <span>{isOwnerRole ? 'All Permissions (Full Access)' : `${permsCount} permissions granted`}</span>
                     </span>
 
                     <div className="flex items-center gap-1">
-                      {!isSuper && (
+                      {!isOwnerRole && (
                         <button
                           type="button"
                           onClick={() => openEditRole(role)}

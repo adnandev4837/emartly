@@ -1,17 +1,18 @@
 import { NextResponse } from 'next/server';
 import { CustomerService } from '@/services/CustomerService';
-import { getAdminSession } from '@/lib/auth/session';
+import { requireStoreAuth } from '@/lib/auth/apiAuth';
 
 export const dynamic = 'force-dynamic';
 
 export async function POST(request: Request, props: { params: Promise<{ id: string }> }) {
   const params = await props.params;
   try {
-    const admin = await getAdminSession();
-    if (!admin) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    const auth = await requireStoreAuth();
+    if (auth.errorResponse) return auth.errorResponse;
+    const { admin, storeId } = auth;
 
     const actorName = admin.name || admin.email || 'Admin';
-    const result = await CustomerService.anonymize(params.id, actorName);
+    const result = await CustomerService.anonymize(storeId, params.id, actorName);
 
     return NextResponse.json(result);
   } catch (error: any) {

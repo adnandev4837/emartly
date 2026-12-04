@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import Link from 'next/link';
+import StorefrontLink from '../StorefrontLink';
 
 interface VideoBannerProps {
   settings: {
@@ -51,12 +51,12 @@ export default function VideoBannerSection({ settings }: VideoBannerProps) {
 
         {settings.buttonText && settings.buttonUrl && (
           <div className="mt-8">
-            <Link
+            <StorefrontLink
               href={settings.buttonUrl}
               className="inline-block px-8 py-3.5 bg-white text-gray-950 font-medium text-xs tracking-wider uppercase rounded-md hover:bg-gray-100 transition-colors shadow-xl"
             >
               {settings.buttonText}
-            </Link>
+            </StorefrontLink>
           </div>
         )}
       </div>

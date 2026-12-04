@@ -4,7 +4,7 @@ export const CustomerAnalyticsService = {
   /**
    * Calculate comprehensive, real-time customer analytics from database records.
    */
-  async getAnalyticsSummary() {
+  async getAnalyticsSummary(storeId: string) {
     const thirtyDaysAgo = new Date();
     thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
 
@@ -18,16 +18,18 @@ export const CustomerAnalyticsService = {
       topCustomers,
       addresses,
     ] = await Promise.all([
-      prisma.customer.count(),
-      prisma.customer.count({ where: { createdAt: { gte: thirtyDaysAgo } } }),
-      prisma.customer.count({ where: { ordersCount: { gt: 0 } } }),
-      prisma.customer.count({ where: { ordersCount: { gte: 2 } } }),
-      prisma.customer.count({ where: { emailMarketingConsent: 'SUBSCRIBED' } }),
+      prisma.customer.count({ where: { storeId } }),
+      prisma.customer.count({ where: { storeId, createdAt: { gte: thirtyDaysAgo } } }),
+      prisma.customer.count({ where: { storeId, ordersCount: { gt: 0 } } }),
+      prisma.customer.count({ where: { storeId, ordersCount: { gte: 2 } } }),
+      prisma.customer.count({ where: { storeId, emailMarketingConsent: 'SUBSCRIBED' } }),
       prisma.customer.aggregate({
+        where: { storeId },
         _sum: { totalSpent: true },
         _avg: { totalSpent: true, averageOrderValue: true },
       }),
       prisma.customer.findMany({
+        where: { storeId },
         orderBy: { totalSpent: 'desc' },
         take: 5,
         select: {
@@ -41,6 +43,7 @@ export const CustomerAnalyticsService = {
       }),
       prisma.customerAddress.groupBy({
         by: ['country'],
+        where: { customer: { storeId } },
         _count: { id: true },
         orderBy: { _count: { id: 'desc' } },
         take: 6,

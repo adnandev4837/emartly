@@ -4,10 +4,34 @@ import AdminLoginClient from './AdminLoginClient';
 
 export const dynamic = 'force-dynamic';
 
-export default async function AdminLoginPage() {
+function sanitizeRedirectPath(raw?: string): string | null {
+  if (!raw) return null;
+  const trimmed = raw.trim();
+  if (!trimmed.startsWith('/') || trimmed.startsWith('//')) {
+    return null;
+  }
+  return trimmed;
+}
+
+export default async function AdminLoginPage(props: {
+  searchParams?: Promise<{ redirect?: string }>;
+}) {
+  const searchParams = props.searchParams ? await props.searchParams : {};
+  const redirectTarget = sanitizeRedirectPath(searchParams?.redirect);
+
   const admin = await getAdminSession();
   if (admin) {
-    redirect('/admin');
+    if (redirectTarget) {
+      if (redirectTarget === '/admin' && admin.storeSlug) {
+        redirect(`/admin/${admin.storeSlug}`);
+      }
+      redirect(redirectTarget);
+    }
+    if (admin.isSuperAdmin && !admin.storeId) {
+      redirect('/platform');
+    }
+    redirect(admin.storeSlug ? `/admin/${admin.storeSlug}` : '/admin');
   }
-  return <AdminLoginClient />;
+
+  return <AdminLoginClient redirectTo={redirectTarget || undefined} />;
 }

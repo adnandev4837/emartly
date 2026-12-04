@@ -1,5 +1,6 @@
 import React from 'react';
 import prisma from '@/lib/database/prisma';
+import { resolveStorefrontStoreId } from '@/lib/stores/storeContext';
 import ProductCard from '../ProductCard';
 
 interface CollectionGridProps {
@@ -11,6 +12,7 @@ interface CollectionGridProps {
   cardStyle?: any;
   collectionId?: string;
   collectionHandle?: string;
+  storeId?: string;
 }
 
 export default async function CollectionGridSection({
@@ -18,14 +20,16 @@ export default async function CollectionGridSection({
   cardStyle,
   collectionId,
   collectionHandle,
+  storeId: propStoreId,
 }: CollectionGridProps) {
+  const storeId = propStoreId || (await resolveStorefrontStoreId());
   const take = Number(settings.productsPerPage) || 12;
 
   let products: any[] = [];
 
   if (collectionHandle && collectionHandle !== 'all') {
     const coll = await prisma.collection.findUnique({
-      where: { handle: collectionHandle },
+      where: { storeId_handle: { storeId, handle: collectionHandle } },
       include: {
         products: {
           take,
@@ -41,7 +45,7 @@ export default async function CollectionGridSection({
     products = coll?.products.map((cp) => cp.product) || [];
   } else {
     products = await prisma.product.findMany({
-      where: { status: 'ACTIVE' },
+      where: { storeId, status: 'ACTIVE' },
       take,
       orderBy: { createdAt: 'desc' },
       include: { variants: true, images: true },

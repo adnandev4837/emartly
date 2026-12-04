@@ -104,10 +104,15 @@ async function runTests() {
     // Test 3: Transactional Product Creation with Options & Variants
     // -------------------------------------------------------------
     console.log('\n--- Test 3: Transactional Product Creation ---');
+    const defaultStore = await prisma.store.findFirst({ orderBy: { createdAt: 'asc' } });
+    if (!defaultStore) throw new Error('No store found in DB for testing.');
+    const storeId = defaultStore.id;
+
     const timestamp = Date.now();
     const testTitle = `Polaris Alpine Parka ${timestamp}`;
 
     const createdProduct = await productService.create(
+      storeId,
       {
         title: testTitle,
         handle: `polaris-alpine-parka-${timestamp}`,
@@ -180,7 +185,7 @@ async function runTests() {
     // Test 4: Price Range Calculation & Inventory Sum
     // -------------------------------------------------------------
     console.log('\n--- Test 4: Price Range & Inventory Summary ---');
-    const { products: fetchedList } = await productService.getAll({
+    const { products: fetchedList } = await productService.getAll(storeId, {
       search: testTitle,
     });
     const fetchedProduct = fetchedList.find((p) => p.id === createdProduct.id);
@@ -209,6 +214,7 @@ async function runTests() {
     const updatedHandle = `${originalHandle}-updated`;
 
     await productService.update(
+      storeId,
       createdProduct.id,
       {
         handle: updatedHandle,
@@ -217,7 +223,7 @@ async function runTests() {
     );
 
     // Attempt to lookup by old handle
-    const redirectedProduct = await productService.getByHandle(originalHandle);
+    const redirectedProduct = await productService.getByHandle(storeId, originalHandle);
     assert(
       redirectedProduct?.id === createdProduct.id,
       'Looking up previous handle automatically resolves to product via ProductRedirect table',
@@ -233,6 +239,7 @@ async function runTests() {
     // -------------------------------------------------------------
     console.log('\n--- Test 6: Product Duplication ---');
     const duplicated = await productService.duplicate(
+      storeId,
       createdProduct.id,
       `${testTitle} (Copy)`,
       'Test Suite Admin'
@@ -258,14 +265,14 @@ async function runTests() {
     // -------------------------------------------------------------
     console.log('\n--- Test 7: Bulk Product Actions ---');
     // Bulk Set Active
-    const bulkActiveRes = await ProductBulkUpdateService.executeBulkAction({
+    const bulkActiveRes = await ProductBulkUpdateService.executeBulkAction(storeId, {
       action: 'SET_ACTIVE',
       productIds: [duplicated.id],
     });
     assert(bulkActiveRes.success && bulkActiveRes.affectedCount === 1, 'Bulk SET_ACTIVE succeeded');
 
     // Bulk Add Tags
-    const bulkTagRes = await ProductBulkUpdateService.executeBulkAction({
+    const bulkTagRes = await ProductBulkUpdateService.executeBulkAction(storeId, {
       action: 'ADD_TAGS',
       productIds: [createdProduct.id, duplicated.id],
       payload: { tags: 'Archival, LimitedEdition' },
@@ -282,7 +289,7 @@ async function runTests() {
     );
 
     // Bulk Price Adjustment (+10%)
-    const bulkPriceRes = await ProductBulkUpdateService.executeBulkAction({
+    const bulkPriceRes = await ProductBulkUpdateService.executeBulkAction(storeId, {
       action: 'UPDATE_PRICES',
       productIds: [duplicated.id],
       payload: { mode: 'adjust_percent', value: 10 },
@@ -305,7 +312,7 @@ async function runTests() {
     // -------------------------------------------------------------
     console.log('\n--- Test 8: Spreadsheet Variant Batch Updates ---');
     const firstVariantId = createdProduct.variants[0].id;
-    const batchRes = await ProductBulkUpdateService.updateVariants([
+    const batchRes = await ProductBulkUpdateService.updateVariants(storeId, [
       {
         id: firstVariantId,
         price: 305.5,
@@ -326,7 +333,7 @@ async function runTests() {
     // Test 9: Shopify-Compatible CSV Export
     // -------------------------------------------------------------
     console.log('\n--- Test 9: CSV Export ---');
-    const csvExport = await ProductCsvService.exportToCsv([createdProduct.id]);
+    const csvExport = await ProductCsvService.exportToCsv(storeId, [createdProduct.id]);
     assert(csvExport.includes('Handle,Title,Body (HTML)'), 'CSV contains standard Shopify headers');
     assert(csvExport.includes(updatedHandle), 'CSV contains product handle');
     assert(csvExport.includes('Black') && csvExport.includes('M'), 'CSV contains individual option values (Size: M, Color: Black)');
@@ -340,12 +347,12 @@ csv-test-hoodie-${timestamp},CSV Test Hoodie,<p>Cozy hoodie</p>,Acme,Apparel,Swe
 csv-test-hoodie-${timestamp},,,,,,,Size,M,Color,Black,HOOD-M-BLK,59.99,40,active
 csv-test-hoodie-${timestamp},,,,,,,Size,L,Color,Black,HOOD-L-BLK,64.99,30,active`;
 
-    const importRes = await ProductCsvService.importCsv(sampleCsv, 'CSV Test Suite');
+    const importRes = await ProductCsvService.importCsv(storeId, sampleCsv, 'CSV Test Suite');
     assert(importRes.success, 'CSV Import succeeded with 0 errors', importRes.errors);
     assert(importRes.importedCount === 1, 'Successfully imported 1 multi-variant product');
 
     const importedProduct = await prisma.product.findUnique({
-      where: { handle: `csv-test-hoodie-${timestamp}` },
+      where: { storeId_handle: { storeId, handle: `csv-test-hoodie-${timestamp}` } },
       include: { variants: true, options: true },
     });
     assert(Boolean(importedProduct), 'Imported product exists in database');

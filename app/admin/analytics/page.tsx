@@ -2,6 +2,8 @@ import React from 'react';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { getAdminSession } from '@/lib/auth/session';
+import { resolveAdminStoreId } from '@/lib/stores/storeContext';
+import { buildAdminPath } from '@/lib/stores/storePaths';
 import { analyticsService } from '@/services/analyticsService';
 import { formatPrice } from '@/lib/utilities';
 import SalesChart from '@/components/admin/SalesChart';
@@ -24,10 +26,12 @@ interface AdminAnalyticsPageProps {
 export default async function AdminAnalyticsPage(props: AdminAnalyticsPageProps) {
   const searchParams = await props.searchParams;
   const admin = await getAdminSession();
-  if (!admin) redirect('/admin/login');
+  if (!admin) redirect('/login');
 
   const period = searchParams.period || '30d';
-  const metrics = await analyticsService.getDashboardMetrics(period);
+  const storeId = await resolveAdminStoreId(admin);
+  const storeSlug = admin.storeSlug;
+  const metrics = await analyticsService.getDashboardMetrics(storeId, period);
 
   const periods = [
     { label: 'Last 7 Days', value: '7d' },
@@ -51,7 +55,7 @@ export default async function AdminAnalyticsPage(props: AdminAnalyticsPageProps)
               return (
                 <Link
                   key={p.value}
-                  href={`/admin/analytics?period=${p.value}`}
+                  href={buildAdminPath(storeSlug, `/admin/analytics?period=${p.value}`)}
                   className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
                     isActive
                       ? 'bg-neutral-900 text-white shadow-xs'

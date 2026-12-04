@@ -2,6 +2,8 @@ import React from 'react';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { getAdminSession } from '@/lib/auth/session';
+import { resolveAdminStoreId } from '@/lib/stores/storeContext';
+import { buildAdminPath } from '@/lib/stores/storePaths';
 import { orderService } from '@/services/orderService';
 import { formatPrice, formatDate } from '@/lib/utilities';
 import StatusBadge from '@/components/admin/StatusBadge';
@@ -28,9 +30,11 @@ interface AdminOrdersPageProps {
 export default async function AdminOrdersPage(props: AdminOrdersPageProps) {
   const searchParams = await props.searchParams;
   const admin = await getAdminSession();
-  if (!admin) redirect('/admin/login');
+  if (!admin) redirect('/login');
+  const storeId = await resolveAdminStoreId(admin);
+  const storeSlug = admin.storeSlug;
 
-  const orders = await orderService.getAll({
+  const orders = await orderService.getAll(storeId, {
     status: searchParams.status,
     financialStatus: searchParams.financialStatus,
     fulfillmentStatus: searchParams.fulfillmentStatus,
@@ -38,11 +42,11 @@ export default async function AdminOrdersPage(props: AdminOrdersPageProps) {
   });
 
   const tabs = [
-    { label: 'All', href: '/admin/orders', active: !searchParams.status },
-    { label: 'Confirmed', href: '/admin/orders?status=CONFIRMED', active: searchParams.status === 'CONFIRMED' },
-    { label: 'Processing', href: '/admin/orders?status=PROCESSING', active: searchParams.status === 'PROCESSING' },
-    { label: 'Completed', href: '/admin/orders?status=COMPLETED', active: searchParams.status === 'COMPLETED' },
-    { label: 'Cancelled', href: '/admin/orders?status=CANCELLED', active: searchParams.status === 'CANCELLED' },
+    { label: 'All', href: buildAdminPath(storeSlug, '/admin/orders'), active: !searchParams.status },
+    { label: 'Confirmed', href: buildAdminPath(storeSlug, '/admin/orders?status=CONFIRMED'), active: searchParams.status === 'CONFIRMED' },
+    { label: 'Processing', href: buildAdminPath(storeSlug, '/admin/orders?status=PROCESSING'), active: searchParams.status === 'PROCESSING' },
+    { label: 'Completed', href: buildAdminPath(storeSlug, '/admin/orders?status=COMPLETED'), active: searchParams.status === 'COMPLETED' },
+    { label: 'Cancelled', href: buildAdminPath(storeSlug, '/admin/orders?status=CANCELLED'), active: searchParams.status === 'CANCELLED' },
   ];
 
   const hasActiveFilters = Boolean(
@@ -100,7 +104,7 @@ export default async function AdminOrdersPage(props: AdminOrdersPageProps) {
           {/* Quick Filter Badges */}
           <div className="flex flex-wrap items-center gap-2 w-full md:w-auto text-[13px]">
             <Link
-              href={`/admin/orders?financialStatus=PAID${searchParams.status ? `&status=${searchParams.status}` : ''}`}
+              href={buildAdminPath(storeSlug, `/admin/orders?financialStatus=PAID${searchParams.status ? `&status=${searchParams.status}` : ''}`)}
               className={`px-3.5 py-2 rounded-lg text-[13px] font-medium border transition-colors ${
                 searchParams.financialStatus === 'PAID'
                   ? 'bg-[#cbf4c9] text-[#0e6245] border-[#a4e7a0] font-semibold'
@@ -110,7 +114,7 @@ export default async function AdminOrdersPage(props: AdminOrdersPageProps) {
               Paid
             </Link>
             <Link
-              href={`/admin/orders?fulfillmentStatus=UNFULFILLED${searchParams.status ? `&status=${searchParams.status}` : ''}`}
+              href={buildAdminPath(storeSlug, `/admin/orders?fulfillmentStatus=UNFULFILLED${searchParams.status ? `&status=${searchParams.status}` : ''}`)}
               className={`px-3.5 py-2 rounded-lg text-[13px] font-medium border transition-colors ${
                 searchParams.fulfillmentStatus === 'UNFULFILLED'
                   ? 'bg-[#fed3d1] text-[#8e1f0b] border-[#fca39e] font-semibold'
@@ -122,7 +126,7 @@ export default async function AdminOrdersPage(props: AdminOrdersPageProps) {
 
             {hasActiveFilters && (
               <Link
-                href="/admin/orders"
+                href={buildAdminPath(storeSlug, '/admin/orders')}
                 className="inline-flex items-center gap-1.5 text-[13px] text-[#6d7175] hover:text-[#202223] px-2.5 py-1.5"
                 title="Clear all filters"
               >
@@ -171,7 +175,7 @@ export default async function AdminOrdersPage(props: AdminOrdersPageProps) {
                     <tr key={order.id} className="hover:bg-[#f6f6f7]/80 transition-colors">
                       <td className="py-4 px-5 font-bold text-[#202223]">
                         <Link
-                          href={`/admin/orders/${order.id}`}
+                          href={buildAdminPath(storeSlug, `/admin/orders/${order.id}`)}
                           className="hover:underline text-emerald-800"
                         >
                           {order.orderNumber}

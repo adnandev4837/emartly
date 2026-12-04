@@ -10,12 +10,12 @@ export const CustomerService = {
   /**
    * Query customers with multi-attribute filters, search, sorting, and pagination.
    */
-  async getAll(params?: CustomerFilterParams) {
+  async getAll(storeId: string, params?: CustomerFilterParams) {
     const page = Math.max(1, Number(params?.page) || 1);
     const limit = Math.max(1, Math.min(250, Number(params?.limit) || 50));
     const skip = (page - 1) * limit;
 
-    const where: any = {};
+    const where: any = { storeId };
 
     // 1. Search Query (name, email, phone, ID)
     if (params?.search && params.search.trim() !== '') {
@@ -181,9 +181,9 @@ export const CustomerService = {
   /**
    * Get single customer with full relations: addresses, order history, activity timeline, notes, marketing consents.
    */
-  async getById(id: string) {
-    const customer = await prisma.customer.findUnique({
-      where: { id },
+  async getById(storeId: string, id: string) {
+    const customer = await prisma.customer.findFirst({
+      where: { id, storeId },
       include: {
         addresses: {
           orderBy: [{ isDefaultShipping: 'desc' }, { createdAt: 'asc' }],
@@ -245,9 +245,14 @@ export const CustomerService = {
   /**
    * Get customer by verified email.
    */
-  async getByEmail(email: string) {
+  async getByEmail(storeId: string, email: string) {
     return prisma.customer.findUnique({
-      where: { email: email.trim().toLowerCase() },
+      where: {
+        storeId_email: {
+          storeId,
+          email: email.trim().toLowerCase(),
+        },
+      },
       include: {
         addresses: true,
       },
@@ -257,12 +262,17 @@ export const CustomerService = {
   /**
    * Create a new customer with addresses, tags, marketing preferences, notes, and activity logging.
    */
-  async create(data: CustomerCreateInput, actorName: string = 'Admin') {
+  async create(storeId: string, data: CustomerCreateInput, actorName: string = 'Admin') {
     const normalizedEmail = data.email.trim().toLowerCase();
 
-    // 1. Verify email uniqueness
+    // 1. Verify email uniqueness within the store
     const existing = await prisma.customer.findUnique({
-      where: { email: normalizedEmail },
+      where: {
+        storeId_email: {
+          storeId,
+          email: normalizedEmail,
+        },
+      },
     });
     if (existing) {
       throw new Error(`A customer with the email "${normalizedEmail}" already exists.`);
@@ -282,6 +292,7 @@ export const CustomerService = {
       // Create Customer
       const customer = await tx.customer.create({
         data: {
+          storeId,
           firstName: data.firstName.trim(),
           lastName: data.lastName.trim(),
           email: normalizedEmail,
@@ -360,9 +371,10 @@ export const CustomerService = {
         },
       });
 
-      // Link any prior guest orders with this email
+      // Link any prior guest orders with this email in this store
       const guestOrders = await tx.order.findMany({
         where: {
+          storeId,
           guestEmail: normalizedEmail,
           customerId: null,
         },
@@ -404,9 +416,9 @@ export const CustomerService = {
   /**
    * Update existing customer information.
    */
-  async update(id: string, data: CustomerUpdateInput, actorName: string = 'Admin') {
-    const existing = await prisma.customer.findUnique({
-      where: { id },
+  async update(storeId: string, id: string, data: CustomerUpdateInput, actorName: string = 'Admin') {
+    const existing = await prisma.customer.findFirst({
+      where: { id, storeId },
       include: { addresses: true },
     });
     if (!existing) throw new Error('Customer not found.');
@@ -424,8 +436,10 @@ export const CustomerService = {
     }
     if (data.email !== undefined && data.email.toLowerCase().trim() !== existing.email) {
       const newEmail = data.email.toLowerCase().trim();
-      // Check uniqueness
-      const duplicate = await prisma.customer.findUnique({ where: { email: newEmail } });
+      // Check uniqueness within the store
+      const duplicate = await prisma.customer.findUnique({
+        where: { storeId_email: { storeId, email: newEmail } },
+      });
       if (duplicate && duplicate.id !== id) {
         throw new Error(`Email "${newEmail}" is already in use by another customer.`);
       }
@@ -526,8 +540,11 @@ export const CustomerService = {
   /**
    * Add internal note for customer.
    */
-  async addNote(customerId: string, body: string, authorName: string = 'Admin') {
+  async addNote(storeId: string, customerId: string, body: string, authorName: string = 'Admin') {
     if (!body || !body.trim()) throw new Error('Note body cannot be empty.');
+
+    const customer = await prisma.customer.findFirst({ where: { id: customerId, storeId }, select: { id: true } });
+    if (!customer) throw new Error('Customer not found.');
 
     const note = await prisma.customerNote.create({
       data: {
@@ -552,8 +569,10 @@ export const CustomerService = {
   /**
    * Delete customer note.
    */
-  async deleteNote(noteId: string, actorName: string = 'Admin') {
-    const note = await prisma.customerNote.findUnique({ where: { id: noteId } });
+  async deleteNote(storeId: string, noteId: string, actorName: string = 'Admin') {
+    const note = await prisma.customerNote.findFirst({
+      where: { id: noteId, customer: { storeId } },
+    });
     if (!note) throw new Error('Note not found.');
 
     await prisma.customerNote.delete({ where: { id: noteId } });
@@ -573,9 +592,9 @@ export const CustomerService = {
   /**
    * GDPR / Privacy anonymization: wipes all identifying information while preserving order financials.
    */
-  async anonymize(id: string, actorName: string = 'Admin') {
-    const customer = await prisma.customer.findUnique({
-      where: { id },
+  async anonymize(storeId: string, id: string, actorName: string = 'Admin') {
+    const customer = await prisma.customer.findFirst({
+      where: { id, storeId },
       include: { orders: true },
     });
     if (!customer) throw new Error('Customer not found.');
@@ -630,16 +649,16 @@ export const CustomerService = {
    * Safe Delete: permanently deletes customer if they have no order history;
    * otherwise archives/anonymizes to protect financial & tax records.
    */
-  async delete(id: string, actorName: string = 'Admin') {
-    const customer = await prisma.customer.findUnique({
-      where: { id },
+  async delete(storeId: string, id: string, actorName: string = 'Admin') {
+    const customer = await prisma.customer.findFirst({
+      where: { id, storeId },
       include: { orders: true },
     });
     if (!customer) throw new Error('Customer not found.');
 
     if (customer.orders.length > 0) {
       // Customer has orders: cannot hard delete due to accounting regulations
-      await this.anonymize(id, actorName);
+      await this.anonymize(storeId, id, actorName);
       return {
         success: true,
         action: 'ANONYMIZED',
@@ -659,9 +678,13 @@ export const CustomerService = {
   /**
    * Recalculate and synchronize customer lifetime metrics directly from orders.
    */
-  async recalculateCustomerMetrics(customerId: string) {
+  async recalculateCustomerMetrics(storeId: string, customerId: string) {
+    const customer = await prisma.customer.findFirst({ where: { id: customerId, storeId }, select: { id: true } });
+    if (!customer) throw new Error('Customer not found.');
+
     const orders = await prisma.order.findMany({
       where: {
+        storeId,
         customerId,
         status: { not: 'CANCELLED' },
       },
@@ -690,12 +713,13 @@ export const CustomerService = {
   /**
    * Link all existing guest orders matching this customer's email.
    */
-  async linkGuestOrders(customerId: string) {
-    const customer = await prisma.customer.findUnique({ where: { id: customerId } });
+  async linkGuestOrders(storeId: string, customerId: string) {
+    const customer = await prisma.customer.findFirst({ where: { id: customerId, storeId } });
     if (!customer) throw new Error('Customer not found.');
 
     const guestOrders = await prisma.order.findMany({
       where: {
+        storeId,
         guestEmail: { equals: customer.email, mode: 'insensitive' },
         customerId: null,
       },
@@ -706,11 +730,11 @@ export const CustomerService = {
     }
 
     await prisma.order.updateMany({
-      where: { id: { in: guestOrders.map((o) => o.id) } },
+      where: { id: { in: guestOrders.map((o) => o.id) }, storeId },
       data: { customerId },
     });
 
-    await this.recalculateCustomerMetrics(customerId);
+    await this.recalculateCustomerMetrics(storeId, customerId);
 
     await prisma.customerActivity.create({
       data: {

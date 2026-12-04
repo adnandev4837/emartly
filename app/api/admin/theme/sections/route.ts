@@ -1,13 +1,12 @@
 import { NextResponse } from 'next/server';
 import { themeService } from '@/services/themeService';
-import { getAdminSession } from '@/lib/auth/session';
+import { requireStoreAuth } from '@/lib/auth/apiAuth';
 
 export async function POST(request: Request) {
   try {
-    const admin = await getAdminSession();
-    if (!admin) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
+    const auth = await requireStoreAuth();
+    if (auth.errorResponse) return auth.errorResponse;
+    const { storeId } = auth;
 
     const { themeId, templateId, sectionType, initialBlocks, initialSettings } = await request.json();
     if (!themeId || !sectionType) {
@@ -16,11 +15,12 @@ export async function POST(request: Request) {
 
     let targetTemplateId = templateId;
     if (!targetTemplateId) {
-      const full = await themeService.getFullThemeData();
+      const full = await themeService.getFullThemeData(storeId, 'index', themeId);
       targetTemplateId = full.activeTemplateId;
     }
 
     const newSection = await themeService.addSection(
+      storeId,
       themeId,
       targetTemplateId,
       sectionType,
@@ -35,17 +35,15 @@ export async function POST(request: Request) {
 
 export async function PUT(request: Request) {
   try {
-    const admin = await getAdminSession();
-    if (!admin) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
+    const auth = await requireStoreAuth();
+    if (auth.errorResponse) return auth.errorResponse;
 
     const { orderedIds } = await request.json();
     if (!orderedIds || !Array.isArray(orderedIds)) {
       return NextResponse.json({ error: 'orderedIds array is required' }, { status: 400 });
     }
 
-    await themeService.reorderSections(orderedIds);
+    await themeService.reorderSections(auth.storeId, orderedIds);
     return NextResponse.json({ success: true });
   } catch (error: any) {
     return NextResponse.json({ error: error.message || 'Failed to reorder sections' }, { status: 500 });

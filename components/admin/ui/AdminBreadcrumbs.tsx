@@ -2,6 +2,7 @@
 
 import React from 'react';
 import Link from 'next/link';
+import { useAdminHref } from '@/components/admin/AdminRouteContext';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 
 export interface BreadcrumbItem {
@@ -16,11 +17,13 @@ export interface AdminBreadcrumbsProps {
 }
 
 export function AdminBreadcrumbs({ items, backHref, backLabel }: AdminBreadcrumbsProps) {
+  const buildAdminHref = useAdminHref();
   // If a simple back navigation is specified (Shopify style: "← Products")
   if (backHref) {
+    const resolvedBackHref = backHref.startsWith('/admin') ? buildAdminHref(backHref) : backHref;
     return (
       <Link
-        href={backHref}
+        href={resolvedBackHref}
         className="inline-flex items-center gap-1.5 text-xs font-medium text-[#6d7175] hover:text-[#202223] transition-colors group mb-2"
       >
         <ChevronLeft className="w-3.5 h-3.5 transition-transform group-hover:-translate-x-0.5" />
@@ -40,7 +43,7 @@ export function AdminBreadcrumbs({ items, backHref, backLabel }: AdminBreadcrumb
             {idx > 0 && <ChevronRight className="w-3 h-3 text-[#b0b4b8] shrink-0" />}
             {item.href && !isLast ? (
               <Link
-                href={item.href}
+                href={item.href.startsWith('/admin') ? buildAdminHref(item.href) : item.href}
                 className="hover:text-[#202223] hover:underline transition-colors font-medium truncate max-w-[200px]"
               >
                 {item.label}

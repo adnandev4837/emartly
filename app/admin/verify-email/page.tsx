@@ -83,7 +83,7 @@ function VerifyEmailContent() {
               <AdminButton
                 variant="primary"
                 className="w-full justify-center"
-                onClick={() => router.push('/admin/login')}
+                onClick={() => router.push('/login')}
               >
                 Log In to Admin Panel
               </AdminButton>
@@ -118,7 +118,7 @@ function VerifyEmailContent() {
 
               <div className="pt-1 flex items-center justify-center text-xs text-gray-500">
                 <Link
-                  href="/admin/login"
+                  href="/login"
                   className="font-semibold text-blue-600 hover:text-blue-700 flex items-center gap-1"
                 >
                   <ArrowLeft className="w-3.5 h-3.5" />

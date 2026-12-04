@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import Link from 'next/link';
+import StorefrontLink from '../StorefrontLink';
 import Image from 'next/image';
 import { ChevronLeft, ChevronRight, ArrowRight } from 'lucide-react';
 import DynamicBlockRenderer from '@/components/storefront/blocks/DynamicBlockRenderer';
@@ -252,22 +252,22 @@ export default function HeroSliderSection({ settings = {}, blocks }: HeroSliderP
             {/* Action Buttons */}
             <div className="pt-2 flex flex-wrap gap-4">
               {primaryBtnText && (
-                <Link
+                <StorefrontLink
                   href={primaryBtnUrl}
                   className="px-8 py-3.5 bg-white text-gray-900 rounded-full text-xs font-semibold tracking-wider uppercase hover:bg-gray-100 transition-all duration-300 shadow-lg flex items-center gap-2 group"
                 >
                   {primaryBtnText}
                   <ArrowRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-1" />
-                </Link>
+                </StorefrontLink>
               )}
 
               {secondaryBtnText && (
-                <Link
+                <StorefrontLink
                   href={secondaryBtnUrl}
                   className="px-7 py-3.5 bg-white/15 backdrop-blur-md text-white border border-white/30 rounded-full text-xs font-semibold tracking-wider uppercase hover:bg-white/25 transition-all duration-300"
                 >
                   {secondaryBtnText}
-                </Link>
+                </StorefrontLink>
               )}
             </div>
           </div>

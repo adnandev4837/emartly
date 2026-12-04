@@ -1,15 +1,13 @@
 import { NextResponse } from 'next/server';
-import { getAdminSession } from '@/lib/auth/session';
+import { requireStoreAuth } from '@/lib/auth/apiAuth';
 import { themeService, THEME_PRESETS } from '@/services/themeService';
 
 export async function GET() {
   try {
-    const admin = await getAdminSession();
-    if (!admin) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
+    const auth = await requireStoreAuth();
+    if (auth.errorResponse) return auth.errorResponse;
 
-    const themes = await themeService.listThemes();
+    const themes = await themeService.listThemes(auth.storeId);
     return NextResponse.json({ themes, presets: THEME_PRESETS });
   } catch (error: any) {
     return NextResponse.json(
@@ -21,17 +19,15 @@ export async function GET() {
 
 export async function POST(request: Request) {
   try {
-    const admin = await getAdminSession();
-    if (!admin) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
+    const auth = await requireStoreAuth();
+    if (auth.errorResponse) return auth.errorResponse;
 
     const body = await request.json();
     const { name, presetKey, duplicateFromId } = body;
 
     const theme = duplicateFromId
-      ? await themeService.duplicateTheme(duplicateFromId, name)
-      : await themeService.createThemeFromPreset(name || '', presetKey || 'dawn');
+      ? await themeService.duplicateTheme(auth.storeId, duplicateFromId, name)
+      : await themeService.createThemeFromPreset(auth.storeId, name || '', presetKey || 'dawn');
 
     return NextResponse.json({ success: true, theme }, { status: 201 });
   } catch (error: any) {

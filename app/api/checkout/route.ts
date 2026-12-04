@@ -2,6 +2,8 @@ import { NextResponse } from 'next/server';
 import { orderService } from '@/services/orderService';
 import { getCustomerSession } from '@/lib/auth/session';
 import { cookies } from 'next/headers';
+import { resolveStorefrontStoreId } from '@/lib/stores/storeContext';
+import { getStoreAccessForStoreId } from '@/lib/stores/storeAccess';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -19,6 +21,15 @@ export async function POST(request: Request) {
     }
 
     const customer = await getCustomerSession();
+    const storeId = await resolveStorefrontStoreId({
+      storeId: customer?.storeId || body.storeId,
+      storeSlug: body.storeSlug,
+    });
+
+    const { access } = await getStoreAccessForStoreId(storeId);
+    if (!access.allowed) {
+      return NextResponse.json({ error: access.message, code: access.reason }, { status: 403 });
+    }
 
     if (!body.email || !body.shippingAddress || !body.paymentMethod) {
       return NextResponse.json(
@@ -27,7 +38,7 @@ export async function POST(request: Request) {
       );
     }
 
-    const order = await orderService.createOrderFromCart({
+    const order = await orderService.createOrderFromCart(storeId, {
       cartToken: token,
       email: body.email,
       phone: body.phone,
@@ -36,7 +47,7 @@ export async function POST(request: Request) {
       shippingMethod: body.shippingMethod,
       paymentMethod: body.paymentMethod,
       notes: body.notes,
-      customerId: customer?.id || undefined,
+      customerId: customer?.storeId === storeId ? customer.id : undefined,
     });
 
     return NextResponse.json({

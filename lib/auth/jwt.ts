@@ -8,6 +8,10 @@ export interface TokenPayload {
   userId: string;
   email: string;
   role?: string;
+  isSuperAdmin?: boolean;
+  storeId?: string | null;
+  storeSlug?: string | null;
+  memberRole?: string | null;
   type: 'admin' | 'customer';
   [key: string]: any;
 }

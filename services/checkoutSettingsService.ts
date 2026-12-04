@@ -1,15 +1,15 @@
 import prisma from '@/lib/database/prisma';
 
 export const checkoutSettingsService = {
-  async getSettings() {
+  async getSettings(storeId: string) {
     let settings = await prisma.checkoutCustomization.findUnique({
-      where: { id: 'default-checkout-settings' },
+      where: { storeId },
     });
 
     if (!settings) {
       settings = await prisma.checkoutCustomization.create({
         data: {
-          id: 'default-checkout-settings',
+          storeId,
           storeLogoUrl: '/uploads/emartly-logo.png',
           logoWidth: 48,
           logoAlignment: 'left',
@@ -32,14 +32,11 @@ export const checkoutSettingsService = {
     return settings;
   },
 
-  async updateSettings(data: any) {
-    return prisma.checkoutCustomization.upsert({
-      where: { id: 'default-checkout-settings' },
-      update: data,
-      create: {
-        id: 'default-checkout-settings',
-        ...data,
-      },
+  async updateSettings(storeId: string, data: any) {
+    const existing = await this.getSettings(storeId);
+    return prisma.checkoutCustomization.update({
+      where: { id: existing.id },
+      data,
     });
   },
 };

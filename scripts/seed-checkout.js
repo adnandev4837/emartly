@@ -4,12 +4,20 @@ const prisma = new PrismaClient();
 async function seedCheckout() {
   console.log('📦 Seeding Shipping Zones, Methods, and Payment Configurations...');
 
+  const store = await prisma.store.findFirst({
+    orderBy: { createdAt: 'asc' },
+  });
+  if (!store) {
+    throw new Error('No store found. Run prisma db seed or create a store first.');
+  }
+  const storeId = store.id;
+
   // 1. Checkout Customization
   await prisma.checkoutCustomization.upsert({
-    where: { id: 'default-checkout-settings' },
+    where: { storeId },
     update: {},
     create: {
-      id: 'default-checkout-settings',
+      storeId,
       storeLogoUrl: '',
       logoWidth: 160,
       logoAlignment: 'left',
@@ -30,11 +38,12 @@ async function seedCheckout() {
   console.log('✓ Seeded default CheckoutCustomization.');
 
   // 2. Shipping Zones & Methods
-  const existingZones = await prisma.shippingZone.count();
+  const existingZones = await prisma.shippingZone.count({ where: { storeId } });
   if (existingZones === 0) {
     // Zone 1: United States
     const usZone = await prisma.shippingZone.create({
       data: {
+        storeId,
         name: 'Domestic (United States)',
         isActive: true,
         locations: {
@@ -89,6 +98,7 @@ async function seedCheckout() {
     // Zone 2: Pakistan
     const pkZone = await prisma.shippingZone.create({
       data: {
+        storeId,
         name: 'Pakistan National Delivery',
         isActive: true,
         locations: {
@@ -134,6 +144,7 @@ async function seedCheckout() {
     // Zone 3: International / Rest of World
     const intlZone = await prisma.shippingZone.create({
       data: {
+        storeId,
         name: 'International & Europe Express',
         isActive: true,
         locations: {
@@ -174,11 +185,12 @@ async function seedCheckout() {
   }
 
   // 3. Payment Methods
-  const existingPayments = await prisma.paymentMethodConfig.count();
+  const existingPayments = await prisma.paymentMethodConfig.count({ where: { storeId } });
   if (existingPayments === 0) {
     await prisma.paymentMethodConfig.createMany({
       data: [
         {
+          storeId,
           name: 'Credit / Debit Card',
           type: 'CARD',
           provider: 'STRIPE',
@@ -189,6 +201,7 @@ async function seedCheckout() {
           isActive: true,
         },
         {
+          storeId,
           name: 'PayPal Checkout',
           type: 'PAYPAL',
           provider: 'PAYPAL',
@@ -199,6 +212,7 @@ async function seedCheckout() {
           isActive: true,
         },
         {
+          storeId,
           name: 'Cash on Delivery (COD)',
           type: 'COD',
           provider: 'COD',
@@ -210,6 +224,7 @@ async function seedCheckout() {
           isActive: true,
         },
         {
+          storeId,
           name: 'Direct Bank Wire Transfer',
           type: 'BANK_TRANSFER',
           provider: 'BANK_TRANSFER',

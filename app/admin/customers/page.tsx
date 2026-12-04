@@ -1,6 +1,7 @@
 import React from 'react';
 import { redirect } from 'next/navigation';
 import { getAdminSession } from '@/lib/auth/session';
+import { resolveAdminStoreId } from '@/lib/stores/storeContext';
 import prisma from '@/lib/database/prisma';
 import CustomerService from '@/services/CustomerService';
 import CustomerAnalyticsService from '@/services/CustomerAnalyticsService';
@@ -36,12 +37,13 @@ export default async function AdminCustomersPage(props: AdminCustomersPageProps)
   const searchParams = await props.searchParams;
   const admin = await getAdminSession();
   if (!admin) redirect('/admin/login');
+  const storeId = await resolveAdminStoreId(admin);
 
   const page = parseInt(searchParams.page || '1', 10);
   const limit = parseInt(searchParams.limit || '50', 10);
 
   const [result, analytics, availableTags, addressCountries] = await Promise.all([
-    CustomerService.getAll({
+    CustomerService.getAll(storeId, {
       search: searchParams.search,
       status: searchParams.status,
       ordersCountCategory: searchParams.ordersCountCategory,
@@ -58,9 +60,10 @@ export default async function AdminCustomersPage(props: AdminCustomersPageProps)
       page,
       limit,
     }),
-    CustomerAnalyticsService.getAnalyticsSummary(),
-    CustomerTagService.getAllTags(),
+    CustomerAnalyticsService.getAnalyticsSummary(storeId),
+    CustomerTagService.getAllTags(storeId),
     prisma.customerAddress.findMany({
+      where: { customer: { storeId } },
       select: { country: true },
       distinct: ['country'],
     }),

@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useRef, useState, useEffect, useCallback } from 'react';
-import Link from 'next/link';
+import StorefrontLink from '../StorefrontLink';
 import { ChevronLeft, ChevronRight, ArrowRight, Tag } from 'lucide-react';
 import { formatPrice } from '@/lib/utilities';
 
@@ -478,7 +478,7 @@ export default function HorizontalCarouselSection({
                   {/* Call to action button */}
                   {itemButtonText && (
                     <div className={`mt-5 pt-3 flex ${btnAlignClass}`}>
-                      <Link
+                      <StorefrontLink
                         href={itemButtonLink}
                         onClick={(e) => {
                           if (hasDragged) {
@@ -489,7 +489,7 @@ export default function HorizontalCarouselSection({
                       >
                         <span>{itemButtonText}</span>
                         <ArrowRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-1" />
-                      </Link>
+                      </StorefrontLink>
                     </div>
                   )}
                 </div>

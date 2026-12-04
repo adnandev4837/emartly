@@ -6,7 +6,7 @@ import Link from 'next/link';
 import { Lock, ArrowRight, AlertCircle, Eye, EyeOff } from 'lucide-react';
 import { AdminButton, AdminFormField, AdminInput } from '@/components/admin/ui';
 
-export default function AdminLoginPage() {
+export default function AdminLoginPage({ redirectTo }: { redirectTo?: string }) {
   const router = useRouter();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -50,7 +50,20 @@ export default function AdminLoginPage() {
       if (!res.ok) {
         throw new Error(data.error || 'Authentication failed');
       }
-      router.push('/admin');
+      let nextPath: string;
+      if (redirectTo && redirectTo.startsWith('/') && !redirectTo.startsWith('//')) {
+        nextPath =
+          redirectTo === '/admin' && data.user?.storeSlug
+            ? `/admin/${data.user.storeSlug}`
+            : redirectTo;
+      } else if (data.user?.isSuperAdmin && !data.user?.storeSlug) {
+        nextPath = '/platform';
+      } else if (data.user?.storeSlug) {
+        nextPath = `/admin/${data.user.storeSlug}`;
+      } else {
+        nextPath = '/admin';
+      }
+      router.push(nextPath);
       router.refresh();
     } catch (err: any) {
       setLoading(false);
@@ -75,7 +88,7 @@ export default function AdminLoginPage() {
         <div className="bg-white p-6 sm:p-7 rounded-2xl shadow-sm border border-[#e1e3e5] space-y-5">
           <div className="space-y-1 pb-1">
             <h1 className="text-xl font-bold text-[#202223] tracking-tight">Log in</h1>
-            <p className="text-xs text-[#6d7175]">Log in to manage your Emartly store</p>
+            <p className="text-xs text-[#6d7175]">Log in to manage your Emartilify store</p>
           </div>
 
           <form onSubmit={handleSubmit} noValidate className="space-y-4">
@@ -151,7 +164,7 @@ export default function AdminLoginPage() {
           <div className="pt-1 flex gap-1 text-xs text-gray-500">
             <span>Don't have an account?</span>
             <Link
-              href="/admin/signup"
+              href="/signup"
               className="font-semibold text-[var(--brand-secondary,#008060)] hover:opacity-80 flex items-center gap-1"
             >
               <span>Get started</span>

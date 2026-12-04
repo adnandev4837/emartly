@@ -14,11 +14,16 @@ export const DiscountValidationService = {
   /**
    * Validate a promotional discount code against the pricing context.
    */
-  async validateCode(code: string, context: PricingContext): Promise<CodeValidationResult> {
+  async validateCode(storeId: string, code: string, context: PricingContext): Promise<CodeValidationResult> {
     const cleanCode = code.trim().toUpperCase();
 
     const discount = (await prisma.discount.findUnique({
-      where: { code: cleanCode },
+      where: {
+        storeId_code: {
+          storeId,
+          code: cleanCode,
+        },
+      },
       include: {
         conditions: true,
         targets: true,

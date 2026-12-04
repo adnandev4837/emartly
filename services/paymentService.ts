@@ -17,8 +17,9 @@ export interface CreatePaymentMethodInput {
 }
 
 export const paymentService = {
-  async getAllMethods() {
+  async getAllMethods(storeId: string) {
     return prisma.paymentMethodConfig.findMany({
+      where: { storeId },
       include: {
         conditions: true,
       },
@@ -26,19 +27,20 @@ export const paymentService = {
     });
   },
 
-  async getById(id: string) {
-    return prisma.paymentMethodConfig.findUnique({
-      where: { id },
+  async getById(storeId: string, id: string) {
+    return prisma.paymentMethodConfig.findFirst({
+      where: { id, storeId },
       include: {
         conditions: true,
       },
     });
   },
 
-  async createMethod(data: CreatePaymentMethodInput) {
-    const count = await prisma.paymentMethodConfig.count();
+  async createMethod(storeId: string, data: CreatePaymentMethodInput) {
+    const count = await prisma.paymentMethodConfig.count({ where: { storeId } });
     return prisma.paymentMethodConfig.create({
       data: {
+        storeId,
         name: data.name,
         type: data.type,
         provider: data.provider || data.type,
@@ -56,8 +58,17 @@ export const paymentService = {
     });
   },
 
-  async updateMethod(id: string, data: Partial<CreatePaymentMethodInput>) {
+  async updateMethod(storeId: string, id: string, data: Partial<CreatePaymentMethodInput>) {
+    const existing = await prisma.paymentMethodConfig.findFirst({
+      where: { id, storeId },
+      select: { id: true },
+    });
+    if (!existing) {
+      throw new Error('Payment method not found for this store.');
+    }
+
     const updateData: any = { ...data };
+    delete updateData.storeId;
     if (data.extraFee !== undefined) updateData.extraFee = Number(data.extraFee);
     if (data.minOrderAmount !== undefined)
       updateData.minOrderAmount = data.minOrderAmount ? Number(data.minOrderAmount) : null;
@@ -70,23 +81,34 @@ export const paymentService = {
     });
   },
 
-  async deleteMethod(id: string) {
+  async deleteMethod(storeId: string, id: string) {
+    const existing = await prisma.paymentMethodConfig.findFirst({
+      where: { id, storeId },
+      select: { id: true },
+    });
+    if (!existing) {
+      throw new Error('Payment method not found for this store.');
+    }
+
     return prisma.paymentMethodConfig.delete({
       where: { id },
     });
   },
 
   // Customer Checkout: Determine eligible payment methods
-  async getEligiblePaymentMethods(params: {
-    countryCode?: string;
-    orderAmount: number;
-    currency?: string;
-  }) {
+  async getEligiblePaymentMethods(
+    storeId: string,
+    params: {
+      countryCode?: string;
+      orderAmount: number;
+      currency?: string;
+    }
+  ) {
     const code = (params.countryCode || 'US').toUpperCase();
     const amount = Number(params.orderAmount) || 0;
 
     const allActive = await prisma.paymentMethodConfig.findMany({
-      where: { isActive: true },
+      where: { storeId, isActive: true },
       orderBy: { sortOrder: 'asc' },
     });
 

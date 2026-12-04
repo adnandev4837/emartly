@@ -1,15 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getAdminSession } from '@/lib/auth/session';
+import { requireStoreAuth } from '@/lib/auth/apiAuth';
 import prisma from '@/lib/database/prisma';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(request: NextRequest) {
   try {
-    const admin = await getAdminSession();
-    if (!admin) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
+    const auth = await requireStoreAuth();
+    if (auth.errorResponse) return auth.errorResponse;
+    const { storeId } = auth;
 
     const { searchParams } = new URL(request.url);
     const query = (searchParams.get('q') || '').trim();
@@ -26,6 +25,7 @@ export async function GET(request: NextRequest) {
     const [products, orders, customers, discounts, collections, pages, staff] = await Promise.all([
       prisma.product.findMany({
         where: {
+          storeId,
           OR: [
             { title: { contains: query, mode: 'insensitive' } },
             { vendor: { contains: query, mode: 'insensitive' } },
@@ -43,6 +43,7 @@ export async function GET(request: NextRequest) {
       }),
       prisma.order.findMany({
         where: {
+          storeId,
           OR: [
             { orderNumber: { contains: query, mode: 'insensitive' } },
             { guestEmail: { contains: query, mode: 'insensitive' } },
@@ -60,6 +61,7 @@ export async function GET(request: NextRequest) {
       }),
       prisma.customer.findMany({
         where: {
+          storeId,
           OR: [
             { firstName: { contains: query, mode: 'insensitive' } },
             { lastName: { contains: query, mode: 'insensitive' } },
@@ -79,6 +81,7 @@ export async function GET(request: NextRequest) {
       }),
       prisma.discount.findMany({
         where: {
+          storeId,
           OR: [
             { title: { contains: query, mode: 'insensitive' } },
             { code: { contains: query, mode: 'insensitive' } },
@@ -96,6 +99,7 @@ export async function GET(request: NextRequest) {
       }),
       prisma.collection.findMany({
         where: {
+          storeId,
           OR: [
             { title: { contains: query, mode: 'insensitive' } },
             { handle: { contains: query, mode: 'insensitive' } },
@@ -112,6 +116,7 @@ export async function GET(request: NextRequest) {
       }),
       prisma.page.findMany({
         where: {
+          storeId,
           OR: [
             { title: { contains: query, mode: 'insensitive' } },
             { handle: { contains: query, mode: 'insensitive' } },
@@ -127,6 +132,7 @@ export async function GET(request: NextRequest) {
       }),
       prisma.user.findMany({
         where: {
+          storeMembers: { some: { storeId } },
           OR: [
             { name: { contains: query, mode: 'insensitive' } },
             { email: { contains: query, mode: 'insensitive' } },

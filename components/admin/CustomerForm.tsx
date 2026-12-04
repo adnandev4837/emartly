@@ -11,6 +11,7 @@ import {
   Info,
 } from 'lucide-react';
 import { AdminPageHeader, AdminSaveBar, useAdminToast } from '@/components/admin/ui';
+import { useAdminHref } from '@/components/admin/AdminRouteContext';
 import { CustomerCreateInput, CustomerAddressInput } from '@/types/customer';
 
 interface CustomerFormProps {
@@ -23,6 +24,7 @@ export default function CustomerForm({
   availableTags = [],
 }: CustomerFormProps) {
   const router = useRouter();
+  const buildAdminHref = useAdminHref();
   const { showToast } = useAdminToast();
   const isEditing = Boolean(initialCustomer);
   const formRef = useRef<HTMLFormElement>(null);
@@ -213,7 +215,7 @@ export default function CustomerForm({
       }
 
       showToast(isEditing ? 'Changes saved' : 'Customer created', 'success');
-      router.push('/admin/customers');
+      router.push(buildAdminHref('/admin/customers'));
       router.refresh();
     } catch (err: any) {
       setErrorMessage(err.message || 'Error saving customer');

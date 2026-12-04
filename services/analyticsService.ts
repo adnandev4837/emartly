@@ -1,7 +1,7 @@
 import prisma from '@/lib/database/prisma';
 
 export const analyticsService = {
-  async getDashboardMetrics(period: string = '30d') {
+  async getDashboardMetrics(storeId: string, period: string = '30d') {
     const now = new Date();
     let startDate: Date | undefined;
 
@@ -16,6 +16,7 @@ export const analyticsService = {
     } // 'all' means startDate is undefined
 
     const orderWhere: any = {
+      storeId,
       financialStatus: { in: ['PAID', 'AUTHORIZED'] },
     };
     if (startDate) {
@@ -27,10 +28,11 @@ export const analyticsService = {
         where: orderWhere,
         orderBy: { createdAt: 'desc' },
       }),
-      prisma.customer.count(),
-      prisma.product.count({ where: { status: 'ACTIVE' } }),
+      prisma.customer.count({ where: { storeId } }),
+      prisma.product.count({ where: { storeId, status: 'ACTIVE' } }),
       prisma.productVariant.findMany({
         where: {
+          product: { storeId },
           trackInventory: true,
           inventoryQuantity: { lte: 10 },
         },
@@ -83,7 +85,12 @@ export const analyticsService = {
 
     // Top selling products by order items
     const orderItems = await prisma.orderItem.findMany({
-      where: startDate ? { order: { createdAt: { gte: startDate } } } : undefined,
+      where: {
+        order: {
+          storeId,
+          ...(startDate ? { createdAt: { gte: startDate } } : {}),
+        },
+      },
       take: 100,
     });
     const productSalesMap = new Map<string, { title: string; count: number; total: number; image?: string | null }>();

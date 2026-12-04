@@ -2,6 +2,7 @@ import React from 'react';
 import { redirect } from 'next/navigation';
 import prisma from '@/lib/database/prisma';
 import { getAdminSession } from '@/lib/auth/session';
+import { resolveAdminStoreId } from '@/lib/stores/storeContext';
 import { settingsService } from '@/services/settingsService';
 import { getShopifyLegalTemplates } from '@/lib/legal-templates';
 import ContentManagerClient from '@/components/admin/ContentManagerClient';
@@ -11,10 +12,11 @@ export const revalidate = 0;
 export default async function AdminPagesRoute() {
   const admin = await getAdminSession();
   if (!admin) redirect('/admin/login');
+  const storeId = await resolveAdminStoreId(admin);
 
   const [initialPages, storeSettings] = await Promise.all([
-    settingsService.getPages(),
-    settingsService.getStoreSettings().catch(() => null),
+    settingsService.getPages(storeId),
+    settingsService.getStoreSettings(storeId).catch(() => null),
   ]);
 
   const storeName = storeSettings?.storeName || 'Our Store';
@@ -42,9 +44,10 @@ export default async function AdminPagesRoute() {
   if (missingLegal.length > 0) {
     for (const tpl of missingLegal) {
       await prisma.page.upsert({
-        where: { handle: tpl.handle },
+        where: { storeId_handle: { storeId, handle: tpl.handle } },
         update: {},
         create: {
+          storeId,
           title: tpl.title,
           handle: tpl.handle,
           content: tpl.content,
@@ -55,7 +58,7 @@ export default async function AdminPagesRoute() {
     }
   }
 
-  const pages = missingLegal.length > 0 ? await settingsService.getPages() : initialPages;
+  const pages = missingLegal.length > 0 ? await settingsService.getPages(storeId) : initialPages;
 
   return (
     <ContentManagerClient

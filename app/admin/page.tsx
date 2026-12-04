@@ -2,7 +2,9 @@ import React from 'react';
 import { redirect } from 'next/navigation';
 import Link from 'next/link';
 import { getAdminSession } from '@/lib/auth/session';
+import { resolveAdminStoreId } from '@/lib/stores/storeContext';
 import { analyticsService } from '@/services/analyticsService';
+import { buildAdminPath } from '@/lib/stores/storePaths';
 import { formatPrice, formatDate } from '@/lib/utilities';
 import StatusBadge from '@/components/admin/StatusBadge';
 import SalesChart from '@/components/admin/SalesChart';
@@ -32,10 +34,12 @@ export const revalidate = 0;
 export default async function AdminDashboardPage() {
   const admin = await getAdminSession();
   if (!admin) {
-    redirect('/admin/login');
+    redirect('/login');
   }
 
-  const metrics = await analyticsService.getDashboardMetrics();
+  const storeId = await resolveAdminStoreId(admin);
+  const storeSlug = admin.storeSlug;
+  const metrics = await analyticsService.getDashboardMetrics(storeId);
 
   return (
     <div className="space-y-6">
@@ -186,7 +190,7 @@ export default async function AdminDashboardPage() {
             subtitle="Items requiring restocking"
             actions={
               <Link
-                href="/admin/inventory"
+                href={buildAdminPath(storeSlug, '/admin/inventory')}
                 className="text-xs font-semibold text-emerald-700 hover:text-emerald-800"
               >
                 View all
@@ -231,7 +235,7 @@ export default async function AdminDashboardPage() {
             subtitle="Latest orders received through online checkout"
             actions={
               <Link
-                href="/admin/orders"
+                href={buildAdminPath(storeSlug, '/admin/orders')}
                 className="text-xs font-semibold text-emerald-700 hover:text-emerald-800 flex items-center gap-1"
               >
                 All Orders <ArrowRight className="w-3 h-3" />
@@ -262,7 +266,7 @@ export default async function AdminDashboardPage() {
                     metrics.recentOrders.map((order) => (
                       <tr key={order.id} className="hover:bg-[#f6f6f7]/80 transition-colors">
                         <td className="py-3 px-4 font-bold text-[#202223]">
-                          <Link href={`/admin/orders/${order.id}`} className="hover:underline">
+                          <Link href={buildAdminPath(storeSlug, `/admin/orders/${order.id}`)} className="hover:underline">
                             {order.orderNumber}
                           </Link>
                         </td>
@@ -297,7 +301,7 @@ export default async function AdminDashboardPage() {
             subtitle="Ranked by gross sales volume"
             actions={
               <Link
-                href="/admin/products"
+                href={buildAdminPath(storeSlug, '/admin/products')}
                 className="text-xs font-semibold text-emerald-700 hover:text-emerald-800"
               >
                 View all

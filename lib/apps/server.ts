@@ -1,9 +1,14 @@
 import prisma from '@/lib/database/prisma';
 
-export async function isAppInstalled(slug: string): Promise<boolean> {
+export async function isAppInstalled(storeId: string, slug: string): Promise<boolean> {
   try {
     const record = await prisma.installedApp.findUnique({
-      where: { appSlug: slug },
+      where: {
+        storeId_appSlug: {
+          storeId,
+          appSlug: slug,
+        },
+      },
       select: { id: true },
     });
     return !!record;
