@@ -137,7 +137,7 @@ export default function AdminSidebar({
       if (saved !== null) {
         setCollapsed(saved === 'true');
       }
-    } catch {}
+    } catch { }
   }, []);
 
   const toggleCollapsed = () => {
@@ -145,7 +145,7 @@ export default function AdminSidebar({
     setCollapsed(next);
     try {
       localStorage.setItem('aura_admin_sidebar_collapsed', String(next));
-    } catch {}
+    } catch { }
   };
 
   // Close mobile drawer on route change
@@ -274,15 +274,24 @@ export default function AdminSidebar({
 
   const sidebarContent = (
     <div
+      onClick={() => {
+        if (collapsed) toggleCollapsed();
+      }}
       className={`h-full flex flex-col bg-[#000000] text-[#cccccc] border-r border-transparent transition-all duration-200 select-none ${
-        collapsed ? 'w-[64px]' : 'w-[240px]'
+        collapsed ? 'w-[64px] cursor-pointer' : 'w-[240px]'
       }`}
     >
       {/* 1. Header: Logo + Store Name + Visit website arrow + Collapse/Expand toggle */}
-      <div className="min-h-12 py-2 px-3 flex items-center justify-between gap-2 shrink-0">
+      <div
+        className={`min-h-12 py-2 px-3 flex items-center shrink-0 ${
+          collapsed ? 'justify-center' : 'justify-between gap-2'
+        }`}
+      >
         <Link
           href="/admin"
-          className="flex items-center gap-2 min-w-0 flex-1 hover:opacity-90 transition-opacity"
+          className={`flex items-center gap-2 min-w-0 hover:opacity-90 transition-opacity ${
+            collapsed ? 'justify-center' : 'flex-1'
+          }`}
           title={displayName}
         >
           <EmartlyLogo
@@ -291,47 +300,49 @@ export default function AdminSidebar({
             alt={displayName}
           />
           {!collapsed && (
-            <span className="text-[12px] font-semibold text-white leading-tight line-clamp-2 break-words">
+            <span className="text-[16px] font-extrabold tracking-tight lowercase text-white leading-none truncate">
               {displayName}
             </span>
           )}
         </Link>
 
         {/* Header Right Actions: Arrow to visit website + Desktop Collapse / Mobile Close */}
-        <div className="flex items-center gap-0.5 shrink-0">
-          {/* Arrow to visit website (target="_blank") matching gclass-dev & shopify */}
-          <Link
-            href="/"
-            target="_blank"
-            rel="noopener noreferrer"
-            title="Visit live website"
-            aria-label="Visit live website"
-            className="p-1.5 text-[#8A8A8A] hover:text-white rounded hover:bg-[#1a1a1a] transition-colors"
-          >
-            <ArrowUpRight className="w-4 h-4" />
-          </Link>
-
-          {onMobileClose ? (
-            <button
-              type="button"
-              onClick={onMobileClose}
-              className="lg:hidden p-1.5 text-[#8A8A8A] hover:text-white rounded hover:bg-[#1a1a1a] transition-colors"
-              aria-label="Close menu"
+        {!collapsed && (
+          <div className="flex items-center gap-0.5 shrink-0">
+            {/* Arrow to visit website (target="_blank") */}
+            <Link
+              href="/"
+              target="_blank"
+              rel="noopener noreferrer"
+              title="Visit live website"
+              aria-label="Visit live website"
+              className="p-1.5 text-[#8A8A8A] hover:text-white rounded hover:bg-[#1a1a1a] transition-colors"
             >
-              <X className="w-4 h-4" />
-            </button>
-          ) : (
+              <ArrowUpRight className="w-4 h-4" />
+            </Link>
+
             <button
               type="button"
               onClick={toggleCollapsed}
-              className="hidden lg:flex p-1.5 text-[#8A8A8A] hover:text-white rounded hover:bg-[#1a1a1a] transition-colors"
-              title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-              aria-label="Toggle sidebar"
+              className="hidden lg:flex p-1.5 text-[#8A8A8A] hover:text-white rounded hover:bg-[#1a1a1a] transition-colors cursor-pointer"
+              title="Collapse sidebar"
+              aria-label="Collapse sidebar"
             >
               <PanelLeft className="w-4 h-4" />
             </button>
-          )}
-        </div>
+
+            {onMobileClose && (
+              <button
+                type="button"
+                onClick={onMobileClose}
+                className="lg:hidden p-1.5 text-[#8A8A8A] hover:text-white rounded hover:bg-[#1a1a1a] transition-colors"
+                aria-label="Close menu"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            )}
+          </div>
+        )}
       </div>
 
       {/* 2. In-Sidebar Search Trigger (Exact match to screenshot & gclass-dev) */}
@@ -339,9 +350,8 @@ export default function AdminSidebar({
         <button
           type="button"
           onClick={onOpenSearch}
-          className={`flex w-full items-center gap-2 rounded-lg bg-[#141414] hover:bg-[#1f1f1f] border border-white/5 px-2.5 py-1.5 text-xs text-[#8A8A8A] transition-colors cursor-pointer group ${
-            collapsed ? 'justify-center px-0' : ''
-          }`}
+          className={`flex w-full items-center gap-2 rounded-lg bg-[#141414] hover:bg-[#1f1f1f] border border-white/5 px-2.5 py-1.5 text-xs text-[#8A8A8A] transition-colors cursor-pointer group ${collapsed ? 'justify-center px-0' : ''
+            }`}
           title={collapsed ? 'Search (⌘K)' : undefined}
         >
           <Search className="w-3.5 h-3.5 text-[#8A8A8A] group-hover:text-white shrink-0" />
@@ -375,16 +385,14 @@ export default function AdminSidebar({
                 key={`${item.name}-${item.href}`}
                 href={item.href}
                 title={collapsed ? item.name : undefined}
-                className={`group relative flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-[13px] font-medium transition-colors ${
-                  isActive
-                    ? 'bg-[#242424] text-white font-semibold'
-                    : 'text-[#b5b5b5] hover:bg-[#141414] hover:text-white'
-                } ${collapsed ? 'justify-center px-0' : ''}`}
+                className={`group relative flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-[13px] font-medium transition-colors ${isActive
+                  ? 'bg-[#242424] text-white font-semibold'
+                  : 'text-[#b5b5b5] hover:bg-[#141414] hover:text-white'
+                  } ${collapsed ? 'justify-center px-0' : ''}`}
               >
                 <item.icon
-                  className={`w-4 h-4 shrink-0 transition-colors ${
-                    isActive ? 'text-white' : 'text-[#8A8A8A] group-hover:text-white'
-                  }`}
+                  className={`w-4 h-4 shrink-0 transition-colors ${isActive ? 'text-white' : 'text-[#8A8A8A] group-hover:text-white'
+                    }`}
                 />
 
                 {!collapsed && (
@@ -428,20 +436,18 @@ export default function AdminSidebar({
               return (
                 <div
                   key={`${item.name}-${item.href}`}
-                  className={`group relative flex items-center justify-between px-2.5 py-1.5 rounded-lg text-[13px] font-medium transition-colors ${
-                    isActive
-                      ? 'bg-[#242424] text-white font-semibold'
-                      : 'text-[#b5b5b5] hover:bg-[#141414] hover:text-white'
-                  }`}
+                  className={`group relative flex items-center justify-between px-2.5 py-1.5 rounded-lg text-[13px] font-medium transition-colors ${isActive
+                    ? 'bg-[#242424] text-white font-semibold'
+                    : 'text-[#b5b5b5] hover:bg-[#141414] hover:text-white'
+                    }`}
                 >
                   <Link
                     href={item.href}
                     className="flex items-center gap-2.5 flex-1 min-w-0"
                   >
                     <item.icon
-                      className={`w-4 h-4 shrink-0 transition-colors ${
-                        isActive ? 'text-white' : 'text-[#8A8A8A] group-hover:text-white'
-                      }`}
+                      className={`w-4 h-4 shrink-0 transition-colors ${isActive ? 'text-white' : 'text-[#8A8A8A] group-hover:text-white'
+                        }`}
                     />
                     <span className="truncate">{item.name}</span>
                   </Link>
@@ -474,16 +480,14 @@ export default function AdminSidebar({
                 key={`${item.name}-${item.href}`}
                 href={item.href}
                 title={collapsed ? item.name : undefined}
-                className={`group relative flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-[13px] font-medium transition-colors ${
-                  isActive
-                    ? 'bg-[#242424] text-white font-semibold'
-                    : 'text-[#b5b5b5] hover:bg-[#141414] hover:text-white'
-                } ${collapsed ? 'justify-center px-0' : ''}`}
+                className={`group relative flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-[13px] font-medium transition-colors ${isActive
+                  ? 'bg-[#242424] text-white font-semibold'
+                  : 'text-[#b5b5b5] hover:bg-[#141414] hover:text-white'
+                  } ${collapsed ? 'justify-center px-0' : ''}`}
               >
                 <item.icon
-                  className={`w-4 h-4 shrink-0 transition-colors ${
-                    isActive ? 'text-white' : 'text-[#8A8A8A] group-hover:text-white'
-                  }`}
+                  className={`w-4 h-4 shrink-0 transition-colors ${isActive ? 'text-white' : 'text-[#8A8A8A] group-hover:text-white'
+                    }`}
                 />
 
                 {!collapsed && (
@@ -509,11 +513,10 @@ export default function AdminSidebar({
           {!collapsed ? (
             <Link
               href="/admin/apps"
-              className={`flex items-center justify-between px-2.5 py-1 rounded-lg text-[12px] font-medium transition-colors ${
-                pathname === '/admin/apps'
-                  ? 'text-white bg-[#1a1a1a]'
-                  : 'text-[#7d7d7d] hover:text-white'
-              }`}
+              className={`flex items-center justify-between px-2.5 py-1 rounded-lg text-[12px] font-medium transition-colors ${pathname === '/admin/apps'
+                ? 'text-white bg-[#1a1a1a]'
+                : 'text-[#7d7d7d] hover:text-white'
+                }`}
             >
               <span>Apps</span>
               <ChevronRight className="w-3.5 h-3.5 text-[#6e6e6e]" />
@@ -532,16 +535,14 @@ export default function AdminSidebar({
                 key={`${item.name}-${item.href}`}
                 href={item.href}
                 title={collapsed ? item.name : undefined}
-                className={`group relative flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-[13px] font-medium transition-colors ${
-                  isActive
-                    ? 'bg-[#242424] text-white font-semibold'
-                    : 'text-[#b5b5b5] hover:bg-[#141414] hover:text-white'
-                } ${collapsed ? 'justify-center px-0' : ''}`}
+                className={`group relative flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-[13px] font-medium transition-colors ${isActive
+                  ? 'bg-[#242424] text-white font-semibold'
+                  : 'text-[#b5b5b5] hover:bg-[#141414] hover:text-white'
+                  } ${collapsed ? 'justify-center px-0' : ''}`}
               >
                 <item.icon
-                  className={`w-4 h-4 shrink-0 transition-colors ${
-                    isActive ? 'text-white' : 'text-[#8A8A8A] group-hover:text-white'
-                  }`}
+                  className={`w-4 h-4 shrink-0 transition-colors ${isActive ? 'text-white' : 'text-[#8A8A8A] group-hover:text-white'
+                    }`}
                 />
 
                 {!collapsed && (
@@ -565,11 +566,10 @@ export default function AdminSidebar({
         <Link
           href="/admin/settings"
           title={collapsed ? 'Settings' : undefined}
-          className={`group relative flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-[13px] font-medium transition-colors ${
-            pathname === '/admin/settings'
-              ? 'bg-[#242424] text-white font-semibold'
-              : 'text-[#b5b5b5] hover:bg-[#141414] hover:text-white'
-          } ${collapsed ? 'justify-center px-0' : ''}`}
+          className={`group relative flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-[13px] font-medium transition-colors ${pathname === '/admin/settings'
+            ? 'bg-[#242424] text-white font-semibold'
+            : 'text-[#b5b5b5] hover:bg-[#141414] hover:text-white'
+            } ${collapsed ? 'justify-center px-0' : ''}`}
         >
           <Settings className="w-4 h-4 text-[#8A8A8A] group-hover:text-white shrink-0" />
           {!collapsed && <span className="flex-1 truncate">Settings</span>}

@@ -19,41 +19,41 @@ export function AdminBadge({
 }: AdminBadgeProps) {
   const toneClasses: Record<BadgeTone, { bg: string; dot: string }> = {
     success: {
-      bg: 'bg-[#cbf4c9] text-[#0e6245] border-[#a4e7a0]',
-      dot: 'bg-[#0e6245]',
+      bg: 'bg-emerald-50/90 text-emerald-700 border-emerald-200/70',
+      dot: 'bg-emerald-500',
     },
     attention: {
-      bg: 'bg-[#ffea8a] text-[#5c4400] border-[#ffd43f]',
-      dot: 'bg-[#5c4400]',
+      bg: 'bg-amber-50 text-amber-700 border-amber-200/70',
+      dot: 'bg-amber-500',
     },
     critical: {
-      bg: 'bg-[#fed3d1] text-[#8e1f0b] border-[#fca39e]',
-      dot: 'bg-[#8e1f0b]',
+      bg: 'bg-red-50 text-red-700 border-red-200/70',
+      dot: 'bg-red-500',
     },
     info: {
-      bg: 'bg-[#cbe5fe] text-[#0c4a8a] border-[#a1cdfd]',
-      dot: 'bg-[#0c4a8a]',
+      bg: 'bg-blue-50 text-blue-700 border-blue-200/70',
+      dot: 'bg-blue-500',
     },
     subdued: {
-      bg: 'bg-[#e4e5e7] text-[#4a4d50] border-[#c9cccf]',
-      dot: 'bg-[#4a4d50]',
+      bg: 'bg-[#f4f5f6] text-[#5c5f62] border-[#e5e7eb]',
+      dot: 'bg-[#8c9196]',
     },
     neutral: {
-      bg: 'bg-neutral-100 text-neutral-800 border-neutral-200',
-      dot: 'bg-neutral-500',
+      bg: 'bg-[#f4f5f6] text-[#5c5f62] border-[#e5e7eb]',
+      dot: 'bg-[#8c9196]',
     },
   };
 
   const sizeClasses = {
-    sm: 'text-[10px] px-2 py-0.5 font-medium leading-tight',
-    md: 'text-xs px-2.5 py-0.5 font-semibold leading-normal',
+    sm: 'text-[11px] px-2.5 py-0.5 font-medium leading-4',
+    md: 'text-xs px-2.5 py-0.5 font-medium leading-5',
   }[size];
 
   const currentTone = toneClasses[tone] || toneClasses.neutral;
 
   return (
     <span
-      className={`inline-flex items-center gap-1.5 rounded-full border ${currentTone.bg} ${sizeClasses} select-none ${className}`}
+      className={`inline-flex items-center gap-1.5 rounded-full border ${currentTone.bg} ${sizeClasses} select-none whitespace-nowrap ${className}`}
     >
       {dot && <span className={`w-1.5 h-1.5 rounded-full ${currentTone.dot} shrink-0`} />}
       {children}

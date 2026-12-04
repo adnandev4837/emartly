@@ -36,6 +36,7 @@ import {
   Loader2,
   Edit,
   Copy,
+  ChevronDown,
 } from 'lucide-react';
 
 interface ProductsTableClientProps {
@@ -542,103 +543,121 @@ export default function ProductsTableClient({
                               <label className="block text-[11px] font-medium text-[#6d7175] mb-1">
                                 Status
                               </label>
-                              <select
-                                value={currentStatus}
-                                onChange={(e) => updateQuery('status', e.target.value)}
-                                className="w-full bg-white border border-[#c9cccf] rounded-lg px-2.5 py-1.5 text-xs text-[#1a1a1a]"
-                              >
-                                <option value="">All statuses</option>
-                                <option value="ACTIVE">Active</option>
-                                <option value="DRAFT">Draft</option>
-                                <option value="ARCHIVED">Archived</option>
-                              </select>
+                              <div className="relative">
+                                <select
+                                  value={currentStatus}
+                                  onChange={(e) => updateQuery('status', e.target.value)}
+                                  className="w-full appearance-none bg-white border border-[#c9cccf] rounded-lg pl-2.5 pr-8 py-1.5 text-xs text-[#1a1a1a] cursor-pointer focus:outline-none focus:border-[#1a1a1a]"
+                                >
+                                  <option value="">All statuses</option>
+                                  <option value="ACTIVE">Active</option>
+                                  <option value="DRAFT">Draft</option>
+                                  <option value="ARCHIVED">Archived</option>
+                                </select>
+                                <ChevronDown className="w-3.5 h-3.5 text-[#6d7175] absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                              </div>
                             </div>
 
                             <div>
                               <label className="block text-[11px] font-medium text-[#6d7175] mb-1">
                                 Stock status
                               </label>
-                              <select
-                                value={currentStockStatus}
-                                onChange={(e) => updateQuery('stockStatus', e.target.value)}
-                                className="w-full bg-white border border-[#c9cccf] rounded-lg px-2.5 py-1.5 text-xs text-[#1a1a1a]"
-                              >
-                                <option value="">All inventory</option>
-                                <option value="inStock">In stock</option>
-                                <option value="lowStock">Low stock (≤ 5)</option>
-                                <option value="outOfStock">Out of stock</option>
-                              </select>
+                              <div className="relative">
+                                <select
+                                  value={currentStockStatus}
+                                  onChange={(e) => updateQuery('stockStatus', e.target.value)}
+                                  className="w-full appearance-none bg-white border border-[#c9cccf] rounded-lg pl-2.5 pr-8 py-1.5 text-xs text-[#1a1a1a] cursor-pointer focus:outline-none focus:border-[#1a1a1a]"
+                                >
+                                  <option value="">All inventory</option>
+                                  <option value="inStock">In stock</option>
+                                  <option value="lowStock">Low stock (≤ 5)</option>
+                                  <option value="outOfStock">Out of stock</option>
+                                </select>
+                                <ChevronDown className="w-3.5 h-3.5 text-[#6d7175] absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                              </div>
                             </div>
 
                             <div>
                               <label className="block text-[11px] font-medium text-[#6d7175] mb-1">
                                 Category
                               </label>
-                              <select
-                                value={currentCategory}
-                                onChange={(e) => updateQuery('categoryId', e.target.value)}
-                                className="w-full bg-white border border-[#c9cccf] rounded-lg px-2.5 py-1.5 text-xs text-[#1a1a1a]"
-                              >
-                                <option value="">All categories</option>
-                                {categories.map((c) => (
-                                  <option key={c.id} value={c.id}>
-                                    {c.name}
-                                  </option>
-                                ))}
-                              </select>
+                              <div className="relative">
+                                <select
+                                  value={currentCategory}
+                                  onChange={(e) => updateQuery('categoryId', e.target.value)}
+                                  className="w-full appearance-none bg-white border border-[#c9cccf] rounded-lg pl-2.5 pr-8 py-1.5 text-xs text-[#1a1a1a] cursor-pointer focus:outline-none focus:border-[#1a1a1a]"
+                                >
+                                  <option value="">All categories</option>
+                                  {categories.map((c) => (
+                                    <option key={c.id} value={c.id}>
+                                      {c.name}
+                                    </option>
+                                  ))}
+                                </select>
+                                <ChevronDown className="w-3.5 h-3.5 text-[#6d7175] absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                              </div>
                             </div>
 
                             <div>
                               <label className="block text-[11px] font-medium text-[#6d7175] mb-1">
                                 Vendor
                               </label>
-                              <select
-                                value={currentVendor}
-                                onChange={(e) => updateQuery('vendor', e.target.value)}
-                                className="w-full bg-white border border-[#c9cccf] rounded-lg px-2.5 py-1.5 text-xs text-[#1a1a1a]"
-                              >
-                                <option value="">All vendors</option>
-                                {vendors.map((v) => (
-                                  <option key={v} value={v}>
-                                    {v}
-                                  </option>
-                                ))}
-                              </select>
+                              <div className="relative">
+                                <select
+                                  value={currentVendor}
+                                  onChange={(e) => updateQuery('vendor', e.target.value)}
+                                  className="w-full appearance-none bg-white border border-[#c9cccf] rounded-lg pl-2.5 pr-8 py-1.5 text-xs text-[#1a1a1a] cursor-pointer focus:outline-none focus:border-[#1a1a1a]"
+                                >
+                                  <option value="">All vendors</option>
+                                  {vendors.map((v) => (
+                                    <option key={v} value={v}>
+                                      {v}
+                                    </option>
+                                  ))}
+                                </select>
+                                <ChevronDown className="w-3.5 h-3.5 text-[#6d7175] absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                              </div>
                             </div>
 
                             <div>
                               <label className="block text-[11px] font-medium text-[#6d7175] mb-1">
                                 Product type
                               </label>
-                              <select
-                                value={currentType}
-                                onChange={(e) => updateQuery('productType', e.target.value)}
-                                className="w-full bg-white border border-[#c9cccf] rounded-lg px-2.5 py-1.5 text-xs text-[#1a1a1a]"
-                              >
-                                <option value="">All types</option>
-                                {productTypes.map((t) => (
-                                  <option key={t} value={t}>
-                                    {t}
-                                  </option>
-                                ))}
-                              </select>
+                              <div className="relative">
+                                <select
+                                  value={currentType}
+                                  onChange={(e) => updateQuery('productType', e.target.value)}
+                                  className="w-full appearance-none bg-white border border-[#c9cccf] rounded-lg pl-2.5 pr-8 py-1.5 text-xs text-[#1a1a1a] cursor-pointer focus:outline-none focus:border-[#1a1a1a]"
+                                >
+                                  <option value="">All types</option>
+                                  {productTypes.map((t) => (
+                                    <option key={t} value={t}>
+                                      {t}
+                                    </option>
+                                  ))}
+                                </select>
+                                <ChevronDown className="w-3.5 h-3.5 text-[#6d7175] absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                              </div>
                             </div>
 
                             <div>
                               <label className="block text-[11px] font-medium text-[#6d7175] mb-1">
                                 Sort by
                               </label>
-                              <select
-                                value={currentSort}
-                                onChange={(e) => updateQuery('sortBy', e.target.value)}
-                                className="w-full bg-white border border-[#c9cccf] rounded-lg px-2.5 py-1.5 text-xs text-[#1a1a1a]"
-                              >
-                                <option value="created_desc">Newest first</option>
-                                <option value="title_asc">Title A–Z</option>
-                                <option value="title_desc">Title Z–A</option>
-                                <option value="price_asc">Price: Low to High</option>
-                                <option value="price_desc">Price: High to Low</option>
-                              </select>
+                              <div className="relative">
+                                <select
+                                  value={currentSort}
+                                  onChange={(e) => updateQuery('sortBy', e.target.value)}
+                                  className="w-full appearance-none bg-white border border-[#c9cccf] rounded-lg pl-2.5 pr-8 py-1.5 text-xs text-[#1a1a1a] cursor-pointer focus:outline-none focus:border-[#1a1a1a]"
+                                >
+                                  <option value="created_desc">Newest first</option>
+                                  <option value="title_asc">Title A–Z</option>
+                                  <option value="title_desc">Title Z–A</option>
+                                  <option value="price_asc">Price: Low to High</option>
+                                  <option value="price_desc">Price: High to Low</option>
+                                </select>
+                                <ChevronDown className="w-3.5 h-3.5 text-[#6d7175] absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                              </div>
                             </div>
                           </div>
                         </div>

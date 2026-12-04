@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import prisma from '@/lib/database/prisma';
 import { orderService } from '@/services/orderService';
 import { getAdminSession } from '@/lib/auth/session';
 
@@ -47,6 +48,12 @@ export async function PUT(request: Request, props: { params: Promise<{ id: strin
     }
     if (body.financialStatus) {
       await orderService.updateFinancialStatus(params.id, body.financialStatus);
+    }
+    if (body.fulfillmentStatus) {
+      await prisma.order.update({
+        where: { id: params.id },
+        data: { fulfillmentStatus: body.fulfillmentStatus },
+      });
     }
     if (body.internalNotes !== undefined) {
       await orderService.updateInternalNotes(params.id, body.internalNotes);

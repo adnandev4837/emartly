@@ -509,6 +509,7 @@ model Order {
   internalNotes     String?
   cancelReason      String?
   tags              String?
+  isRead            Boolean         @default(false)
   
   items             OrderItem[]
   payments          Payment[]
